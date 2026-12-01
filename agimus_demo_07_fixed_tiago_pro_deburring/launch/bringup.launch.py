@@ -68,12 +68,17 @@ def launch_setup(
     context: LaunchContext, *args, **kwargs
 ) -> list[LaunchDescriptionEntity]:
 
+    plotjuggler_config_path = PathJoinSubstitution(
+        [FindPackageShare(PKG), "plotjuggler", "plotjuggler_view.xml"]
+    )
+
     tiago_robot_launch = generate_include_launch(
         "tiago_pro_common.launch.py",
         extra_launch_arguments={
             "tuck_arm": "False",
             "end_effector_right": "pal-atc",
             "end_effector_left": "pal-pro-gripper",
+            "plotjuggler_config_path": plotjuggler_config_path,
         },
     )
 

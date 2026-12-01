@@ -17,6 +17,8 @@
   <exec_depend>agimus_demos_common</exec_depend>
   <exec_depend>linear_feedback_controller</exec_depend>
   <exec_depend>ros2launch</exec_depend>
+  <exec_depend>controller_manager_msgs</exec_depend>
+  <exec_depend>std_msgs</exec_depend>
   <export>
     <build_type>ament_cmake</build_type>
   </export>

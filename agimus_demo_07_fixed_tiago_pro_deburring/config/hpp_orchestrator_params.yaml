@@ -6,8 +6,8 @@
 
 # ── Trajectory sampling ───────────────────────────────────────────────────────
 trajectory:
-  dt: 0.01          # sampling period (s) — must match agimus_controller rate
-  time_scale: 1.0   # stretch HPP path time — increase to slow down execution
+  dt: 0.005          # sampling period (s) — must match agimus_controller rate
+  time_scale: 3.0   # stretch HPP path time — increase to slow down execution
 
 # ── Handle ───────────────────────────────────────────────────────────────────
 # outside: pylone/hole_right_25
@@ -20,36 +20,107 @@ tuck:
   left_arm: [0.5, -1.83, -0.47, -2.35, 0.0, -1.2, 0.0]
   right_arm: [-0.5, -1.83, 0.47, -2.35, 0.0, -1.2, 0.0]
 
-# ── MPC weights ───────────────────────────────────────────────────────────────
+# ── MPC weights (gain scheduled per stage) ────────────────────────────────────
+# Same split as agimus_demo_07_deburring (Panda): one weight set per stage,
+# linearly blended over schedule.interpolation_time at every stage change
+# while the robot holds still (see orchestrator.py _append_weight_blend()).
+#   follow_joint_trajectory : free-space HPP legs — p1 (approach),
+#                             p1_correction, p1_correction_reverse, p4 (retreat)
+#   insert_retract_tool     : p2 (insertion) and p3 (retraction)
+#   deburring_motion        : metal deburring force profile, arm stationary at qg, in contact
+# All three stages start out IDENTICAL to the previous single global block
+# (2026-08-28 working baseline), so behaviour is unchanged until you tune
+# them: blend points are only inserted between stages whose weights differ.
+# Tune one stage at a time on robot.
 weights:
-  w_q: [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0]            # first guess only
-  w_qdot: [0.001, 0.001, 0.001, 0.001, 0.001, 0.001, 0.001]  # 2026-09-11: back to the 2026-08-28 working-baseline value (was bumped to 0.2 on 2026-09-02, which the augmented OCP never got re-verified against on robot).
-  w_qddot: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
-  w_effort: [0.001, 0.001, 0.001, 0.001, 0.001, 0.001, 0.001]       # torque regularization
-  w_collision: 0.0
-  w_frame_trans: [1000.0, 1000.0, 1000.0]   # task priority -- unchanged since 2026-08-28
-  w_frame_rot: [500.0, 500.0, 500.0]
-  w_nullspace_pos: 30.0   # no-op on production ocp_definition_file.yaml (no nullspace cost there); only read by the *_nullspace_pos.yaml test files
+  schedule:
+    interpolation_time: 1.0  # (s) weight blend duration at a stage change; robot holds still meanwhile
+  follow_joint_trajectory:
+    w_q: [0.3, 0.3, 0.3, 0.3, 0.3, 0.3, 0.3]            # first guess only
+    w_qdot: [0.001, 0.001, 0.001, 0.001, 0.001, 0.001, 0.001]  # 2026-09-11: back to the 2026-08-28 working-baseline value (was bumped to 0.2 on 2026-09-02, which the augmented OCP never got re-verified against on robot).
+    w_qddot: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+    w_effort: [0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1]       # torque regularization
+    w_collision: 0.0
+    w_frame_trans: [250.0, 250.0, 250.0]   # task priority -- unchanged since 2026-08-28
+    w_frame_rot: [50.0, 50.0, 50.0]
+    w_nullspace_pos: 30.0   # no-op on production ocp_definition_file.yaml (no nullspace cost there); only read by the *_nullspace_pos.yaml test files
+    w_desired_force: [0.0, 0.0, 0.0]   # force-tracking weight (contact frame, x/y/z); only z is used (1D contact)
+  insert_retract_tool:
+    w_q: [0.3, 0.3, 0.3, 0.3, 0.3, 0.3, 0.3]
+    w_qdot: [0.001, 0.001, 0.001, 0.001, 0.001, 0.001, 0.001]
+    w_qddot: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+    w_effort: [0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1]
+    w_collision: 0.0
+    w_frame_trans: [1500.0, 1500.0, 1500.0]
+    w_frame_rot: [300.0, 300.0, 300.0]
+    w_nullspace_pos: 30.0
+    w_desired_force: [0.0, 0.0, 0.0]
+  deburring_motion:
+    w_q: [0.3, 0.3, 0.3, 0.3, 0.3, 0.3, 0.3]
+    w_qdot: [0.001, 0.001, 0.001, 0.001, 0.001, 0.001, 0.001]
+    w_qddot: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+    w_effort: [0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1]
+    w_collision: 0.0
+    w_frame_trans: [1500.0, 1500.0, 1500.0]
+    w_frame_rot: [300.0, 300.0, 300.0]
+    w_nullspace_pos: 30.0
+    w_desired_force: [0.0001, 0.0001, 0.0001]
 
-# ── Deep insert ────────────────────────────────────────────────────────────
-# After p2 reaches the nominal hole (qg), orchestrator.py's
-# _append_deep_insert() continues the tool press_depth_m further INTO the
-# part: IK-solve qg_deep (tool at FK(qg) + press_depth_m along the approach
-# direction, same rotation), then a joint-space ramp qg -> qg_deep -> hold
-# -> qg. Cost WEIGHTS are the global `weights:` block — identical to every
-# other phase; q and the tool target stay consistent.
-# With a wall the real contact stops the arm short of qg_deep. Force
-# handling (constraint / cost, active_contact) is deferred — see the
-# ocp_definition_file.yaml comment. w_force_marker / press_w_frame_trans
-# below are unused this iteration.
+# ── Linear insertion / retraction ─────────────────────────────────────────
+# Port of agimus_demo_07_deburring's insert_retract_tool generator
+# (GraspPathGenerator / generators_params.grasp_generator): p2 and p3 are
+# NOT played back along HPP's spline timing; the tool frame moves on a
+# straight Cartesian line between the leg's end poses (FK(qpg) <-> FK(qg)),
+# with a jerk-limited S-curve speed profile, starting and ending at rest.
+# Joint reference = IK of every point on the line (q stays consistent with
+# the tool target). trajectory.time_scale does NOT
+# apply to these legs — the speed is set here.
+# mode: hpp restores the old behaviour (sample the HPP path).
+insertion:
+  mode: linear        # linear | hpp
+  linear_vel: 0.1     # (m/s)   peak tool speed   (Panda grasp_generator value)
+  linear_acc: 0.07    # (m/s^2) peak tool accel   (Panda grasp_generator value)
+  linear_jerk: 1.0    # (m/s^3) tool jerk         (Panda grasp_generator value)
+
+# ── Contact ────────────────────────────────────────────────────────────────
 contact:
-  frame_id: wrist_right_ft_sensor_link
-  press_depth_m: 0.05      # how far past the nominal surface. 5cm = clearly
-                           # visible on a no-wall motion check; drop to ~1-2cm
-                           # once a wall + force regulation are back in.
-  press_ramp_s: 1.5        # ramp qg <-> qg_deep over this
-  post_p2_hold_s: 3.0      # dwell at qg (tool on the surface) right after p2,
-                           # before pushing deeper — lets you see p2's endpoint
-  press_hold_s: 5.0        # dwell at qg_deep (tool pushed in)
-  w_force_marker: 1.0e-4   # (unused this iteration) tiny w_force to enable active_contact
-  press_w_frame_trans: 60.0  # (unused this iteration) softer translation weight for a real contact
+  frame_id: wrist_right_ft_sensor_link   # F/T contact frame (force reference frame)
+
+# ── Spindle (right pal-atc tool, gripper_right_tool_mount_joint) ─────────────
+# o.activate_lfc() also switches effort_controller -> controller
+# (controller_manager SwitchController service). During execute(), the
+# orchestrator publishes [speed] on /<controller>/commands when the
+# deburring_motion stage starts (incl. its weight blend, as spin-up time) and
+# [0.0] when it ends, before p3 retracts. Step command, no ramp.
+spindle:
+  enabled: true
+  controller: gripper_right_forward_controller_vel
+  effort_controller: gripper_right_controller_effort
+  speed: 1.0          # velocity command of the forward controller (rad/s)
+
+# ── Metal deburring (port of Panda metal_deburring_generator) ──────────────
+# After the linear insertion (p2) reaches qg, the arm stays STATIONARY at qg
+# (no tool-joint sweep; spindle: see above) while the force reference runs:
+#   1. positioning: 0 -> positioning_force over positioning_time
+#   2. deburring: positioning -> deburring_force (force_rate_up), hold,
+#      -> positioning (force_rate_down), all within deburring_time
+#   3. unload: positioning_force -> 0 (force_rate_down), then p3 retracts
+# Forces in N along the tool axis, > 0 = into the part. Keep deburring_force
+# under force_ub (15 N, ocp_definition_file.yaml). Each segment's ramps must
+# fit inside its duration, or execute() raises. Panda values in comments.
+metal_deburring:
+  positioning_time: 1.0       # (s)       Panda 1.0
+  positioning_force: 3.0      # (N)       Panda 40.0
+  deburring_time: 5.0         # (s)       Panda: duration of its tool-joint sweep
+  deburring_force: 8.0        # (N)       Panda 40.0
+  force_rate_up: 5.0          # (N/s)     Panda 100.0
+  force_rate_down: 5.0        # (N/s)     Panda 100.0
+  # Per-hole overrides, keyed by handle name (handle.name above). Any key
+  # above, plus w_desired_force (replaces weights.deburring_motion's, like
+  # the Panda sequencer's per-hole force weights). Missing keys = defaults.
+  holes:
+    pylone/hole_right_25:
+      positioning_force: 3.0
+      deburring_force: 8.0
+      force_rate_up: 5.0
+      force_rate_down: 5.0

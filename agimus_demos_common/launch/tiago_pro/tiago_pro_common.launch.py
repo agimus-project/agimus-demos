@@ -41,6 +41,10 @@ def launch_setup(
     use_rviz = LaunchConfiguration("use_rviz")
     launch_lfc = LaunchConfiguration("launch_lfc", default="true")
     rviz_config_path = LaunchConfiguration("rviz_config_path")
+    use_plotjuggler = LaunchConfiguration("use_plotjuggler")
+    plotjuggler_config_path_str = context.perform_substitution(
+        LaunchConfiguration("plotjuggler_config_path")
+    )
 
     use_gazebo_bool = context.perform_substitution(use_gazebo).lower() == "true"
 
@@ -70,6 +74,13 @@ def launch_setup(
             "/tmp/joint_state_estimator_params.yaml",
             "/tmp/linear_feedback_controller_params.yaml",
         ]
+
+    # Optional per demo overrides, loaded last (e.g. a reduced set of moving joints).
+    lfc_override_params_file = context.perform_substitution(
+        LaunchConfiguration("lfc_override_params_file", default="")
+    )
+    if lfc_override_params_file != "":
+        lfc_controllers_params.append(lfc_override_params_file)
 
     spawn_lfc_controllers = generate_controllers_spawner_launch_description(
         controller_names=lfc_controllers,
@@ -120,6 +131,21 @@ def launch_setup(
         condition=IfCondition(use_rviz),
     )
 
+    # Same as franka_common.launch.py; the layout is optional here because
+    # no TIAGo default layout exists in agimus_demos_common.
+    plotjuggler_layout_args = (
+        ["-l", plotjuggler_config_path_str] if plotjuggler_config_path_str else []
+    )
+    plotjuggler_node = Node(
+        package="plotjuggler",
+        executable="plotjuggler",
+        name="plotjuggler_node",
+        arguments=plotjuggler_layout_args
+        + ["--nosplash", "--start_streamer", "ros2"],
+        output="screen",
+        condition=IfCondition(use_plotjuggler),
+    )
+
     if use_gazebo_bool:
         gazebo_launch = IncludeLaunchDescription(
             PythonLaunchDescriptionSource(
@@ -168,6 +194,7 @@ def launch_setup(
             spawn_lfc_controllers,
             robot_srdf_publisher_node,
             rviz_node,
+            plotjuggler_node,
             RegisterEventHandler(
                 OnProcessExit(
                     target_action=spawn_lfc_controllers.entities[-1],
@@ -189,6 +216,7 @@ def launch_setup(
             activate_controllers,
             robot_srdf_publisher_node,
             rviz_node,
+            plotjuggler_node,
         ]
 
 

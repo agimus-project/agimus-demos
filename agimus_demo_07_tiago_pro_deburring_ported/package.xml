@@ -1,0 +1,55 @@
+<?xml version="1.0"?>
+<?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
+<package format="3">
+  <name>agimus_demo_07_tiago_pro_deburring_ported</name>
+  <version>0.0.0</version>
+  <description>
+    Deburring demo for TIAGo Pro (fixed base, right arm) using the planner
+    logic of agimus_demo_07_deburring (Panda), ported to TIAGo with HPP (pyhpp),
+    agimus_controller and the linear feedback controller.
+  </description>
+  <maintainer email="gepetto@laas.fr">Gepetto Team</maintainer>
+  <license>BSD-2</license>
+  <url type="website">https://www.agimus-project.eu/</url>
+  <url type="repository">https://github.com/agimus-project/agimus-demos</url>
+  <url type="bugtracker">https://github.com/agimus-project/agimus-demos/issues</url>
+
+  <buildtool_depend>ament_cmake_auto</buildtool_depend>
+  <buildtool_depend>ament_cmake_python</buildtool_depend>
+
+  <build_depend>generate_parameter_library</build_depend>
+  <build_depend>generate_parameter_library_py</build_depend>
+
+  <!-- Force sensor filter (C++) -->
+  <depend>rclcpp</depend>
+  <depend>pinocchio</depend>
+  <depend>control_msgs</depend>
+  <depend>geometry_msgs</depend>
+  <depend>std_msgs</depend>
+  <depend>linear_feedback_controller_msgs</depend>
+  <!-- ContactDetector header -->
+  <depend>agimus_demos_controllers</depend>
+
+  <!-- Planner and sequencer (Python) -->
+  <exec_depend>agimus_demo_07_deburring</exec_depend>
+  <exec_depend>agimus_demos_common</exec_depend>
+  <exec_depend>agimus_controller_ros</exec_depend>
+  <exec_depend>agimus_msgs</exec_depend>
+  <exec_depend>controller_manager</exec_depend>
+  <exec_depend>controller_manager_msgs</exec_depend>
+  <exec_depend>joint_trajectory_controller</exec_depend>
+  <exec_depend>builtin_interfaces</exec_depend>
+  <exec_depend>sensor_msgs</exec_depend>
+  <exec_depend>trajectory_msgs</exec_depend>
+  <exec_depend>linear_feedback_controller</exec_depend>
+  <exec_depend>rcl_interfaces</exec_depend>
+  <exec_depend>std_srvs</exec_depend>
+  <exec_depend>tf2_ros</exec_depend>
+  <exec_depend>visualization_msgs</exec_depend>
+  <exec_depend>ros2launch</exec_depend>
+  <exec_depend>python3-tqdm</exec_depend>
+
+  <export>
+    <build_type>ament_cmake</build_type>
+  </export>
+</package>

@@ -6,8 +6,9 @@
 
 running_model:
   class: IAMSoftContactAugmented
-  # |f| box constraint (tool z, N). agimus_controller only enables it while
-  # the sensor reports contact; low for now, raise once confirmed on robot.
+  # |f| box constraint (tool z, N). Enabled only on nodes in contact
+  # (contact_activation: reference -> non-zero reference force weight);
+  # low for now, raise once confirmed on robot.
   force_lb: [-15.0]
   force_ub: [15.0]
   differential:
@@ -28,6 +29,10 @@ running_model:
     # 1D contact on the tool's pushing axis = the sensor frame's local z
     # (identity rotation to the tool). Needs ref: LOCAL for "z" to mean that.
     enabled_directions: [false, false, true]
+    # Panda deburring behaviour: contact (soft-contact dynamics, force
+    # cost, |f| box) is on wherever the reference force weight is
+    # non-zero (the metal_deburring stage) — no sensor thresholding.
+    contact_activation: reference
     ref: LOCAL
     cost_ref: LOCAL
     costs:
@@ -85,7 +90,7 @@ running_model:
 
 terminal_model:
   class: IAMSoftContactAugmented
-  # See running_model — gated |f| box.
+  # See running_model — |f| box gated with the contact regime.
   force_lb: [-15.0]
   force_ub: [15.0]
   differential:
@@ -98,6 +103,10 @@ terminal_model:
     with_gravity_torque_reg: false
     # See running_model.differential — same 1D tool-axis contact.
     enabled_directions: [false, false, true]
+    # Panda deburring behaviour: contact (soft-contact dynamics, force
+    # cost, |f| box) is on wherever the reference force weight is
+    # non-zero (the metal_deburring stage) — no sensor thresholding.
+    contact_activation: reference
     ref: LOCAL
     cost_ref: LOCAL
     costs:

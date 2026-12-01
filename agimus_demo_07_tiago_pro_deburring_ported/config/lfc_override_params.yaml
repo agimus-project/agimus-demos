@@ -1,0 +1,60 @@
+---
+# Per demo override of the real robot LFC / JSE parameters of
+# agimus_demos_common/config/tiago_pro, loaded after them through the
+# `lfc_override_params_file` argument of tiago_pro_common.launch.py.
+# Only the values below differ: arm_right_7_joint is removed from the joints
+# controlled by the LFC, so the MPC (which reads `moving_joint_names` from the
+# LFC) and the planner work with 6 joints and the tool joint stays locked.
+linear_feedback_controller:
+  ros__parameters:
+    moving_joint_names: [arm_right_1_joint,
+      arm_right_2_joint,
+      arm_right_3_joint,
+      arm_right_4_joint,
+      arm_right_5_joint,
+      arm_right_6_joint]
+    chainable_controller:
+      command_interfaces: [arm_right_1_joint/effort,
+        arm_right_2_joint/effort,
+        arm_right_3_joint/effort,
+        arm_right_4_joint/effort,
+        arm_right_5_joint/effort,
+        arm_right_6_joint/effort]
+joint_state_estimator:
+  ros__parameters:
+    state_interfaces: [arm_right_1_joint/absolute_position,
+      arm_right_2_joint/absolute_position,
+      arm_right_3_joint/absolute_position,
+      arm_right_4_joint/absolute_position,
+      arm_right_5_joint/absolute_position,
+      arm_right_6_joint/absolute_position,
+      arm_right_1_joint/velocity,
+      arm_right_2_joint/velocity,
+      arm_right_3_joint/velocity,
+      arm_right_4_joint/velocity,
+      arm_right_5_joint/velocity,
+      arm_right_6_joint/velocity,
+      arm_right_1_joint/effort,
+      arm_right_2_joint/effort,
+      arm_right_3_joint/effort,
+      arm_right_4_joint/effort,
+      arm_right_5_joint/effort,
+      arm_right_6_joint/effort]
+    command_interfaces: [linear_feedback_controller/arm_right_1_joint/position,
+      linear_feedback_controller/arm_right_2_joint/position,
+      linear_feedback_controller/arm_right_3_joint/position,
+      linear_feedback_controller/arm_right_4_joint/position,
+      linear_feedback_controller/arm_right_5_joint/position,
+      linear_feedback_controller/arm_right_6_joint/position,
+      linear_feedback_controller/arm_right_1_joint/velocity,
+      linear_feedback_controller/arm_right_2_joint/velocity,
+      linear_feedback_controller/arm_right_3_joint/velocity,
+      linear_feedback_controller/arm_right_4_joint/velocity,
+      linear_feedback_controller/arm_right_5_joint/velocity,
+      linear_feedback_controller/arm_right_6_joint/velocity,
+      linear_feedback_controller/arm_right_1_joint/effort,
+      linear_feedback_controller/arm_right_2_joint/effort,
+      linear_feedback_controller/arm_right_3_joint/effort,
+      linear_feedback_controller/arm_right_4_joint/effort,
+      linear_feedback_controller/arm_right_5_joint/effort,
+      linear_feedback_controller/arm_right_6_joint/effort]

@@ -24,8 +24,10 @@ Then:
 Signals
     f_z measured : /sensor_with_force  contacts[FT frame].wrench.force.z   (filtered, grav-comp)
     f_max ceiling: ±--f-max drawn as dashed lines (the |f| box constraint in
-                   ocp_definition_file.yaml running_model.force_ub — the guarded-move
-                   design has NO force setpoint, so /mpc_input force is ~0)
+                   ocp_definition_file.yaml running_model.force_ub)
+    f_des target : /mpc_input  ee_inputs[FT frame].force.force.z, negated to
+                   the measured convention (+ = pushing; the reference is sent
+                   as -F, see orchestrator._build_msg) — the metal_deburring force profile
     contact flag : /sensor_with_force  contacts[FT frame].active           (hysteresis detector)
     |dq|         : /sensor_with_force  joint_state.velocity  -> L2 norm
     |u|          : /control            feedforward           -> L2 norm
@@ -213,8 +215,8 @@ def main():
             label="±f_max (box constraint)" if s == 1 else None,
         )
     if len(d["t_des"]) and np.any(np.abs(d["f_des"]) > 1e-6):
-        # only relevant on old setpoint-tracking bags — this design has f_des≡0
-        ax[0].step(d["t_des"], d["f_des"], where="post", color="0.4", ls=":", lw=1.0, label="f_des (legacy)")
+        # Reference is -F in the OCP convention; negate to overlay on f_meas.
+        ax[0].step(d["t_des"], -np.asarray(d["f_des"]), where="post", color="0.4", ls=":", lw=1.0, label="f_des (target)")
     ax[0].set_ylabel("f_z  (N)")
     ax[0].legend(loc="upper left")
     ax[0].set_title(

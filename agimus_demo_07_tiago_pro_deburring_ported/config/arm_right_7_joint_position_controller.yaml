@@ -1,0 +1,19 @@
+---
+# Position controller holding the tool joint arm_right_7_joint while the LFC
+# controls arm_right_1..6_joint (see config/lfc_override_params.yaml).
+# Spawned inactive by bringup.launch.py, activated together with the LFC by
+# sequencer_node, which then drives the joint to the value locked in the
+# planner and MPC models (`locked_joints` of deburring_path_planner_params.yaml).
+# A joint trajectory controller holds the current position when activated.
+arm_right_7_joint_position_controller:
+  ros__parameters:
+    type: joint_trajectory_controller/JointTrajectoryController
+    joints: [arm_right_7_joint]
+    command_interfaces: [position]
+    state_interfaces: [position, velocity]
+    allow_partial_joints_goal: false
+    constraints:
+      stopped_velocity_tolerance: 0.05
+      goal_time: 1.0
+      arm_right_7_joint:
+        goal: 0.01

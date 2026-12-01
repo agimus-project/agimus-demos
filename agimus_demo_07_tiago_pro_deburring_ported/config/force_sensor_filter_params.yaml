@@ -1,0 +1,38 @@
+---
+# Parameters of the C++ force sensor filter (src/force_sensor_filter_node.cpp).
+# Structure and filter setup of the Panda `ft_calibration_filter`
+# (agimus_demo_07_deburring/config/metal/pytroller_params.yaml); tool
+# calibration, gravity vector, contact thresholds and joint speed gate from the
+# TIAGo fixed demo (scripts/force_sensor_filter.py).
+force_sensor_filter:
+  ros__parameters:
+    wrench_topic: /ft_sensor_right_controller/wrench
+    measurement_frame_id: wrist_right_ft_sensor_link
+    contact_name: wrist_right_ft_sensor_link
+    bias_measurement_samples: 50
+    # TIAGo convention of the gravity vector.
+    gravity_vector: [0.0, 0.0, 9.81]
+    # Panda convention: forces are inverted (applied after gravity compensation).
+    invert_forces: true
+    # Publish the wrench in the world aligned frame (OCP uses LOCAL_WORLD_ALIGNED).
+    world_aligned_output: true
+    # 2nd order Butterworth, Fc = 18 Hz, sampling assumed at 1 kHz (as on Panda).
+    filter_cutoff_hz: 18.0
+    filter_sample_rate_hz: 1000.0
+    contact_detection:
+      hysteresis_samples: 5
+      # Sensor local z axis (tool axis), evaluated before the world rotation.
+      axis_mask: z
+      # TIAGo thresholds, raised above the no-contact residual observed on robot.
+      lower_threshold: 4.0
+      upper_threshold: 6.0
+      # Quasi-static gate [rad/s], 0.0 disables it.
+      max_qdot: 0.2
+    calibration:
+      measurement_frame:
+        xyz: [0.0, 0.0, 0.0]
+        rpy: [0.0, 0.0, 0.0]
+      # pal-atc tool, calibrated on robot 2026-08-20 (fixed demo).
+      com:
+        xyz: [0.00039, 0.00088, 0.05880]
+        mass: 1.36619

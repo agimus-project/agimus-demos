@@ -34,14 +34,6 @@ running_model:
           weights: 1.0
         residual:
           class: ResidualModelState
-    # Regularise the joint torque toward the *gravity-compensation* torque g(q)
-    # (r = u - g(q)), not toward zero. The LFC on TIAGo Pro does NOT strip gravity
-    # (`remove_gravity_compensation_effort: false`), so the OCP `u` is the full
-    # joint torque and `ResidualModelControl` (-> 0) was actively fighting the
-    # gravity load the OCP itself must produce -> static posture bias + rest u_fb
-    # offset. Non-augmented equivalent of the augmented file's
-    # `with_gravity_torque_reg: true` DAM flag (that flag only exists on
-    # DAMSoftContactAugmentedFwdDynamics).
     - name: control_reg
       update: true
       weight: 1.0

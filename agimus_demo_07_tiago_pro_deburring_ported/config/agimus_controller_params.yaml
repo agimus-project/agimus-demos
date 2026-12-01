@@ -1,0 +1,97 @@
+---
+# MPC parameters for the TIAGo Pro deburring demo (fixed base, right arm only).
+# Copied from agimus_demo_07_fixed_tiago_pro_deburring. Changes:
+# * publish_buffer_size is enabled, because the planner node (port of the Panda
+#   deburring_path_planner) streams MpcInput only while the controller's buffer
+#   (/mpc_buffer_size) is below its ocp_buffer_size,
+# * 6 moving joints: the MPC takes its joints from the LFC `moving_joint_names`,
+#   from which config/lfc_override_params.yaml removes arm_right_7_joint (locked
+#   at its neutral value 0.0 in the MPC model).
+#
+# State space: nq = 6, nv = 6 (right arm joints 1-6, arm_right_7_joint locked)
+
+agimus_controller_node:
+  ros__parameters:
+    rate: 200.0  # MPC solve rate (Hz).
+    free_flyer: false  # Fixed base here (no free-flyer).
+    collision_as_capsule: true  # Approximate collision geometry as capsules.
+    self_collision: true  # Enable self-collision avoidance.
+    publish_buffer_size: true  # Required: the planner node streams MpcInput based on /mpc_buffer_size.
+    publish_debug_data: true  # Publish OCP debug data.
+    constant_delay: false  # Re-solve from predicted state each cycle (unstable loop; keep off, use apply_knot).
+    apply_knot: 0  # Publish OCP knot k instead of knot 0 to compensate ~k*dt of delay (0 = off). Back to 0 2026-09-10 while the augmented-OCP prediction is being fixed -- knot-1 amplifies it.
+    trajectory_buffer: standard  # Buffer strategy: "standard" (FIFO) or "constant" (hold latest, teleop).
+    ocp:
+      dt: 0.005  # OCP time step (s).
+      horizon_size: 25  # OCP horizon length (nodes); kept under the 10 ms solve budget.
+      dt_factor_n_seq:
+        n_steps: [10, 10, 5]  # Node spacing schedule.
+        factors: [1, 2, 3]
+      armature: [0.1, 0.1, 0.1, 0.1, 0.1, 0.1]  # Per-joint armature added to the rotor inertia (6 moving joints, arm_right_7_joint locked by config/lfc_override_params.yaml).
+      max_qp_iter: 50  # Max QP iterations per solver iteration.
+      max_iter: 5  # Max solver iterations.
+      n_threads: 12  # Solver threads.
+      max_solve_time: 0.1  # Max solve time (s) before the solver gives up.
+      termination_tolerance: 0.001  # Solver convergence tolerance.
+      activate_callback: true  # Enable solver iteration callbacks.
+      effector_frame_name: gripper_right_tool_holder  # End-effector frame tracked by the OCP.
+      definition_yaml_file: package://agimus_demo_07_tiago_pro_deburring_ported/config/ocp_definition_file.yaml  # OCP cost/constraint definition file. Back to production (augmented soft-contact) 2026-09-11 -- unchanged since the 2026-08-28 working baseline. Paired with hpp_orchestrator_params.yaml's w_qdot reverted to 0.001 (also from that baseline) to re-verify it's still solid on robot before re-adding anything (nullspace cost, w_qdot 0.2, ...) one at a time.
+    robot_attachment_frame: universe  # Frame attaching the robot to the environment model.
+    collision_pairs_names: [cp_arm3_pyl0, cp_arm3_pyl1, cp_arm3_pyl2, cp_arm3_pyl3, cp_arm3_pyl4,
+      cp_arm3_pyl5, cp_arm5_pyl0, cp_arm5_pyl1, cp_arm5_pyl2, cp_arm5_pyl3, cp_arm5_pyl4,
+      cp_arm5_pyl5, cp_arm7_pyl0, cp_arm7_pyl1, cp_arm7_pyl2, cp_arm7_pyl3, cp_arm7_pyl4,
+      cp_arm7_pyl5]  # Collision pairs checked by the OCP.
+    cp_arm3_pyl0:
+      first: arm_right_3_link_sc_capsule_0
+      second: pylone_sc_link_capsule_0
+    cp_arm3_pyl1:
+      first: arm_right_3_link_sc_capsule_0
+      second: pylone_sc_link_capsule_1
+    cp_arm3_pyl2:
+      first: arm_right_3_link_sc_capsule_0
+      second: pylone_sc_link_capsule_2
+    cp_arm3_pyl3:
+      first: arm_right_3_link_sc_capsule_0
+      second: pylone_sc_link_capsule_3
+    cp_arm3_pyl4:
+      first: arm_right_3_link_sc_capsule_0
+      second: pylone_sc_link_capsule_4
+    cp_arm3_pyl5:
+      first: arm_right_3_link_sc_capsule_0
+      second: pylone_sc_link_capsule_5
+    cp_arm5_pyl0:
+      first: arm_right_5_link_sc_capsule_0
+      second: pylone_sc_link_capsule_0
+    cp_arm5_pyl1:
+      first: arm_right_5_link_sc_capsule_0
+      second: pylone_sc_link_capsule_1
+    cp_arm5_pyl2:
+      first: arm_right_5_link_sc_capsule_0
+      second: pylone_sc_link_capsule_2
+    cp_arm5_pyl3:
+      first: arm_right_5_link_sc_capsule_0
+      second: pylone_sc_link_capsule_3
+    cp_arm5_pyl4:
+      first: arm_right_5_link_sc_capsule_0
+      second: pylone_sc_link_capsule_4
+    cp_arm5_pyl5:
+      first: arm_right_5_link_sc_capsule_0
+      second: pylone_sc_link_capsule_5
+    cp_arm7_pyl0:
+      first: arm_right_7_link_sc_capsule_0
+      second: pylone_sc_link_capsule_0
+    cp_arm7_pyl1:
+      first: arm_right_7_link_sc_capsule_0
+      second: pylone_sc_link_capsule_1
+    cp_arm7_pyl2:
+      first: arm_right_7_link_sc_capsule_0
+      second: pylone_sc_link_capsule_2
+    cp_arm7_pyl3:
+      first: arm_right_7_link_sc_capsule_0
+      second: pylone_sc_link_capsule_3
+    cp_arm7_pyl4:
+      first: arm_right_7_link_sc_capsule_0
+      second: pylone_sc_link_capsule_4
+    cp_arm7_pyl5:
+      first: arm_right_7_link_sc_capsule_0
+      second: pylone_sc_link_capsule_5

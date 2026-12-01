@@ -31,6 +31,8 @@ import shutil
 import tempfile
 import time
 import xml.etree.ElementTree as ET
+from math import ceil
+
 import numpy as np
 import pinocchio as pin
 import yaml
@@ -55,6 +57,8 @@ from rclpy.node import Node  # noqa: E402
 from rclpy.qos import QoSProfile, ReliabilityPolicy, DurabilityPolicy  # noqa: E402
 from agimus_msgs.msg import MpcInput, MpcEEInput  # noqa: E402
 from control_msgs.msg import DynamicJointState  # noqa: E402
+from controller_manager_msgs.srv import SwitchController  # noqa: E402
+from std_msgs.msg import Float64MultiArray  # noqa: E402
 
 
 # ── Constants ─────────────────────────────────────────────────────────────────
@@ -81,45 +85,286 @@ HANDLE_NAME = _cfg["handle"]["name"]
 LEFT_ARM_TUCK = _cfg["tuck"]["left_arm"]
 RIGHT_ARM_TUCK = _cfg["tuck"]["right_arm"]
 
+# ── MPC weights / gain scheduling ─────────────────────────────────────────────
+# One weight set per stage, same split as agimus_demo_07_deburring (Panda).
+# See hpp_orchestrator_params.yaml `weights:` for which leg uses which stage.
+STAGE_FREE = "follow_joint_trajectory"
+STAGE_INSERT = "insert_retract_tool"
+STAGE_CONTACT = "deburring_motion"
+WEIGHT_STAGES = (STAGE_FREE, STAGE_INSERT, STAGE_CONTACT)
+
+
+def _parse_stage_weights(w: dict) -> dict:
+    """yaml stage block -> {field: np.ndarray | float}, keyed by the
+    MpcInput fields they feed (w_pose = [trans(3), rot(3)])."""
+    return {
+        "w_q": np.array(w["w_q"], dtype=float),
+        "w_qdot": np.array(w["w_qdot"], dtype=float),
+        "w_qddot": np.array(w["w_qddot"], dtype=float),
+        "w_robot_effort": np.array(w["w_effort"], dtype=float),
+        "w_collision_avoidance": float(w["w_collision"]),
+        # Default 0.0 (not 30.0, the OCP yaml's own fallback): an orchestrator
+        # config predating this key shouldn't silently turn the cost on.
+        "w_nullspace_pos": float(w.get("w_nullspace_pos", 0.0)),
+        "w_pose": np.concatenate(
+            [
+                np.array(w["w_frame_trans"], dtype=float),
+                np.array(w["w_frame_rot"], dtype=float),
+            ]
+        ),
+        # Force-tracking weight on the contact frame, as the Panda demo's
+        # w_desired_force: 3 linear components, torques padded with 0 ->
+        # MpcEEInput.w_force (6). Default 0 = no force cost for that stage.
+        "w_force": np.concatenate(
+            [np.array(w.get("w_desired_force", [0.0] * 3), dtype=float), np.zeros(3)]
+        ),
+    }
+
+
+def _interpolate_weights(w1: dict, w2: dict, alpha: float) -> dict:
+    """Linear blend (1 - alpha) * w1 + alpha * w2, field by field — the same
+    rule as agimus_controller.trajectory.interpolate_weights (Panda demo)."""
+    alpha = float(np.clip(alpha, 0.0, 1.0))
+    return {k: (1.0 - alpha) * w1[k] + alpha * w2[k] for k in w1}
+
+
+def _weights_equal(w1: dict, w2: dict) -> bool:
+    return all(np.allclose(w1[k], w2[k]) for k in w1)
+
+
 def _reload_weights():
-    """Re-read the MPC weights from hpp_orchestrator_params.yaml into the module
-    globals. Called at the top of execute() so tuning the yaml doesn't need an
-    orchestrator restart."""
-    global W_Q, W_QDOT, W_QDDOT, W_EFFORT, W_COLLISION, W_FRAME_TRANS, W_FRAME_ROT, W_NULLSPACE_POS
+    """Re-read the per-stage MPC weights and the blend time from
+    hpp_orchestrator_params.yaml into the module globals. Called at the top of
+    execute() so tuning the yaml doesn't need an orchestrator restart."""
+    global STAGE_WEIGHTS, WEIGHT_INTERP_TIME
     with open(_CFG_FILE) as f:
         w = yaml.safe_load(f)["weights"]
-    W_Q = np.array(w["w_q"])
-    W_QDOT = np.array(w["w_qdot"])
-    W_QDDOT = np.array(w["w_qddot"])
-    W_EFFORT = np.array(w["w_effort"])
-    W_COLLISION = w["w_collision"]
-    W_FRAME_TRANS = np.array(w["w_frame_trans"])
-    W_FRAME_ROT = np.array(w["w_frame_rot"])
-    # Default 0.0 (not 30.0, the OCP yaml's own fallback): an orchestrator
-    # config predating this key shouldn't silently turn the cost on.
-    W_NULLSPACE_POS = float(w.get("w_nullspace_pos", 0.0))
+    missing = [s for s in WEIGHT_STAGES if s not in w]
+    if missing:
+        raise KeyError(
+            f"hpp_orchestrator_params.yaml weights: missing stage(s) {missing} — "
+            f"expected {list(WEIGHT_STAGES)} plus schedule.interpolation_time"
+        )
+    WEIGHT_INTERP_TIME = float(w["schedule"]["interpolation_time"])
+    STAGE_WEIGHTS = {s: _parse_stage_weights(w[s]) for s in WEIGHT_STAGES}
+    print(f"  weights: blend {WEIGHT_INTERP_TIME:g}s between stages")
+    for s, sw in STAGE_WEIGHTS.items():
+        print(
+            f"    {s:<24} w_q={sw['w_q'][0]:g} w_qdot={sw['w_qdot'][0]:g} "
+            f"w_qddot={sw['w_qddot'][0]:g} w_effort={sw['w_robot_effort'][0]:g} "
+            f"w_frame_trans={sw['w_pose'][0]:g} w_frame_rot={sw['w_pose'][3]:g} "
+            f"w_nullspace_pos={sw['w_nullspace_pos']:g} "
+            f"w_desired_force={sw['w_force'][:3].tolist()}"
+        )
+
+
+STAGE_WEIGHTS = None
+WEIGHT_INTERP_TIME = None
+_reload_weights()
+
+
+# ── Linear insertion / retraction (Panda insert_retract_tool port) ────────────
+def _reload_insertion():
+    """Re-read hpp_orchestrator_params.yaml `insertion:` (see there). Called
+    at the top of execute() alongside _reload_weights()."""
+    global INSERTION_MODE, INSERT_LIN_VEL, INSERT_LIN_ACC, INSERT_LIN_JERK
+    with open(_CFG_FILE) as f:
+        c = yaml.safe_load(f).get("insertion", {})
+    INSERTION_MODE = c.get("mode", "linear")
+    if INSERTION_MODE not in ("linear", "hpp"):
+        raise ValueError(
+            f"hpp_orchestrator_params.yaml insertion.mode: {INSERTION_MODE!r} "
+            "(expected 'linear' or 'hpp')"
+        )
+    INSERT_LIN_VEL = float(c.get("linear_vel", 0.1))
+    INSERT_LIN_ACC = float(c.get("linear_acc", 0.07))
+    INSERT_LIN_JERK = float(c.get("linear_jerk", 1.0))
     print(
-        f"  weights: w_q={W_Q[0]:g} w_qdot={W_QDOT[0]:g} w_qddot={W_QDDOT[0]:g} "
-        f"w_effort={W_EFFORT[0]:g} w_frame_trans={W_FRAME_TRANS[0]:g} "
-        f"w_frame_rot={W_FRAME_ROT[0]:g} w_nullspace_pos={W_NULLSPACE_POS:g}"
+        f"  insertion: mode={INSERTION_MODE} vel={INSERT_LIN_VEL:g} m/s "
+        f"acc={INSERT_LIN_ACC:g} m/s^2 jerk={INSERT_LIN_JERK:g} m/s^3"
     )
 
 
-W_Q = W_QDOT = W_QDDOT = W_EFFORT = W_COLLISION = W_FRAME_TRANS = W_FRAME_ROT = None
-W_NULLSPACE_POS = None
-_reload_weights()
+INSERTION_MODE = INSERT_LIN_VEL = INSERT_LIN_ACC = INSERT_LIN_JERK = None
+_reload_insertion()
+
+
+def _s_curve_profile(
+    dist: float, v_max: float, a_max: float, j_max: float, dt: float
+) -> np.ndarray:
+    """Jerk-limited (7-phase) S-curve progress s(t) in [0, 1] sampled every
+    dt, for a move of length `dist` — same profile family as the Panda
+    demo's SCurveGenerator, with two fixes that matter for ~cm insertions:
+
+    * Short moves: if `dist` is too short to reach v_max (with Panda's
+      defaults anything under ~0.15 m — i.e. every insertion), the peak
+      velocity is lowered so the profile still ends AT REST. SCurveGenerator
+      instead keeps v_max with a negative cruise time and renormalises,
+      ending a 3 cm move at ~0.03 m/s.
+    * Acceleration-phase distance is v * t_acc / 2 (the phase is symmetric),
+      so the raw profile ends at `dist` without renormalisation.
+
+    Returns s with s[0] = 0, s[-1] = 1, ds = 0 at both ends; a single [1.0]
+    for a ~zero move."""
+    if dist < 1e-6:
+        return np.array([1.0])
+
+    def accel_phase(v):
+        a = min(a_max, np.sqrt(v * j_max))  # triangular accel if a_max unreachable
+        tj = a / j_max
+        ta = v / a + tj
+        return a, tj, ta, v * ta / 2.0
+
+    v = v_max
+    if 2.0 * accel_phase(v)[3] > dist:  # can't reach v_max: bisect the peak
+        lo, hi = 0.0, v_max
+        for _ in range(60):
+            mid = 0.5 * (lo + hi)
+            lo, hi = (mid, hi) if 2.0 * accel_phase(mid)[3] <= dist else (lo, mid)
+        v = lo
+    a, tj, ta, d_acc = accel_phase(v)
+    tc = max(0.0, (dist - 2.0 * d_acc) / v)
+    t_total = 2.0 * ta + tc
+
+    def jerk(t):
+        if t < tj:
+            return j_max
+        if t < ta - tj:
+            return 0.0
+        if t < ta:
+            return -j_max
+        if t < ta + tc:
+            return 0.0
+        td = t - (ta + tc)  # deceleration = mirrored acceleration phase
+        if td < tj:
+            return -j_max
+        if td < ta - tj:
+            return 0.0
+        return j_max
+
+    # Integrate jerk on a fine sub-grid, then sample on the dt grid.
+    sub = 20
+    n = max(2, int(np.ceil(t_total / dt)) + 1)
+    h = t_total / ((n - 1) * sub)
+    acc = vel = pos = 0.0
+    s = np.zeros(n)
+    for k in range((n - 1) * sub):
+        acc += jerk((k + 0.5) * h) * h
+        vel += acc * h
+        pos += vel * h
+        if (k + 1) % sub == 0:
+            s[(k + 1) // sub] = pos
+    s = np.clip(s / s[-1], 0.0, 1.0)  # removes O(h) integration drift only
+    return np.maximum.accumulate(s)
 
 _c = _cfg["contact"]
 FORCE_FRAME_ID = _c["frame_id"]
-# Deep insert (see hpp_orchestrator_params.yaml `contact:` and
-# _append_deep_insert()): after p2, continue the tool PRESS_DEPTH into the
-# part via a joint-space ramp to an IK-solved qg_deep. Force handling is
-# deferred — w_force_marker / press_w_frame_trans in the yaml are unused
-# this iteration.
-PRESS_DEPTH = _c["press_depth_m"]
-PRESS_RAMP_S = _c["press_ramp_s"]
-PRESS_HOLD_S = _c["press_hold_s"]
-POST_P2_HOLD_S = _c.get("post_p2_hold_s", 0.0)  # dwell at qg before pushing deeper
+
+# ── Metal deburring (port of Panda MetalDeburringPathGenerator) ──────────────
+# After the linear insertion (p2) reaches qg, the deburring_motion stage holds
+# the arm STATIONARY at qg (no tool-joint sweep; the spindle runs, see SPINDLE)
+# while the force reference follows the Panda metal profile:
+#   positioning : 0 -> positioning_force over positioning_time
+#   deburring   : positioning_force -> deburring_force at force_rate_up,
+#                 hold, -> positioning_force at force_rate_down, all within
+#                 deburring_time (Panda: the duration of the tool-joint sweep)
+#   unload      : positioning_force -> 0 at force_rate_down (TIAGo addition;
+#                 Panda keeps positioning_force until the stage blend)
+# Then p3 retracts from qg. Per-hole overrides:
+# metal_deburring.holes[<handle name>] (see yaml).
+METAL_KEYS = (
+    "positioning_time",
+    "positioning_force",
+    "deburring_time",
+    "deburring_force",
+    "force_rate_up",
+    "force_rate_down",
+)
+HOLE_OVERRIDE_KEYS = METAL_KEYS + ("w_desired_force",)
+
+
+def _reload_metal():
+    """Re-read hpp_orchestrator_params.yaml `metal_deburring:` and apply the
+    current hole's overrides (metal_deburring.holes[HANDLE_NAME]). Called at
+    the top of execute() alongside _reload_weights()."""
+    global METAL
+    with open(_CFG_FILE) as f:
+        c = yaml.safe_load(f)["metal_deburring"]
+    missing = [k for k in METAL_KEYS if k not in c]
+    if missing:
+        raise KeyError(f"hpp_orchestrator_params.yaml metal_deburring: missing {missing}")
+    override = (c.get("holes") or {}).get(HANDLE_NAME) or {}
+    unknown = sorted(set(override) - set(HOLE_OVERRIDE_KEYS))
+    if unknown:
+        raise KeyError(
+            f"metal_deburring.holes[{HANDLE_NAME!r}]: unknown key(s) {unknown} — "
+            f"allowed: {list(HOLE_OVERRIDE_KEYS)}"
+        )
+    m = {k: float(override.get(k, c[k])) for k in METAL_KEYS}
+    w_f = override.get("w_desired_force")
+    # None -> use weights.deburring_motion.w_desired_force
+    m["w_force"] = None if w_f is None else np.concatenate(
+        [np.array(w_f, dtype=float), np.zeros(3)]
+    )
+    for k in ("force_rate_up", "force_rate_down"):
+        if m[k] <= 0.0:
+            raise ValueError(f"metal_deburring.{k} must be > 0 (got {m[k]})")
+    if m["deburring_force"] < m["positioning_force"]:
+        raise ValueError("metal_deburring.deburring_force must be >= positioning_force")
+    METAL = m
+    print(
+        f"  metal deburring [{HANDLE_NAME}{' (hole override)' if override else ''}]: "
+        f"positioning {m['positioning_force']:g} N / {m['positioning_time']:g}s, "
+        f"deburring {m['deburring_force']:g} N, rate +{m['force_rate_up']:g}/"
+        f"-{m['force_rate_down']:g} N/s, deburring_time {m['deburring_time']:g}s"
+        + (f", w_desired_force {w_f}" if w_f is not None else "")
+    )
+
+
+def _metal_force_ramp(f_start, f_target, f_end, n_steps, rate_up, rate_down):
+    """Port of MetalDeburringPathGenerator._compute_force_ramp(): ramp
+    f_start -> f_target at rate_up, hold, ramp toward f_end at rate_down, in
+    exactly n_steps samples of DT."""
+    n_up = ceil((f_target - f_start) / rate_up / DT)
+    n_down = abs(ceil((f_end - f_target) / rate_down / DT))
+    n_hold = n_steps - (n_up + n_down)
+    if n_hold < 0:
+        raise ValueError(
+            f"Force ramping time is too long ({(n_up + n_down) * DT:.2f}s for a "
+            f"{n_steps * DT:.2f}s segment). Increase metal_deburring.force_rate_up/"
+            "_down, or lengthen the segment (positioning_time / deburring_time)."
+        )
+    up = f_start + rate_up * np.arange(n_up) * DT
+    hold = np.full(n_hold, float(f_target))
+    down = f_target - rate_down * np.arange(n_down) * DT
+    return np.concatenate([up, hold, down])
+
+
+METAL = None
+_reload_metal()
+
+
+# ── Spindle (pal-atc tool velocity controller) ───────────────────────────────
+def _reload_spindle():
+    """Re-read hpp_orchestrator_params.yaml `spindle:`. Called at the top of
+    execute() alongside _reload_weights()."""
+    global SPINDLE
+    with open(_CFG_FILE) as f:
+        c = yaml.safe_load(f).get("spindle") or {}
+    SPINDLE = {
+        "enabled": bool(c.get("enabled", False)),
+        "controller": c.get("controller", "gripper_right_forward_controller_vel"),
+        "effort_controller": c.get("effort_controller", "gripper_right_controller_effort"),
+        "speed": float(c.get("speed", 0.0)),
+    }
+    print(
+        f"  spindle: {'on' if SPINDLE['enabled'] else 'DISABLED'}, "
+        f"speed {SPINDLE['speed']:g} via {SPINDLE['controller']}"
+    )
+
+
+SPINDLE = None
+_reload_spindle()
 
 # ── Optional rosbag recording around execute() ───────────────────────────────
 # Opt in per-call with execute(record=True) (or record="sometag"), or set
@@ -195,6 +440,12 @@ class Orchestrator:
         self._ros_node = ros_node
         self.p1 = self.p2 = self.p3 = self.p4 = None
         self._messages = None
+        # Cost weights of the last MpcInput published (the final hold of the
+        # previous execute()) — the blend start for the next run's first leg.
+        # None until something is published: no blend before the first leg.
+        self._last_weights = None
+        self._spindle_events = {}
+        self._spindle_pub = None
         # Set True to auto-record every execute() run (see RECORD_TOPICS /
         # execute(record=...)). Per-call `record=` overrides this.
         self.record = False
@@ -630,12 +881,42 @@ class Orchestrator:
             return False
         T_fk_ee = self._fk_ee(self._extract_active_q(q_actual))
 
+        # qualisys.py writes NaN positions for an occluded body (and the
+        # shared arrays are all-zero, i.e. an invalid quaternion, before the
+        # first packet) — drop such samples instead of averaging them into
+        # the pylone pose.
+        def _valid(idx):
+            pos = np.asarray(self._qc.getPositions()[idx], dtype=float)
+            quat = np.asarray(self._qc.getOrientationQuats()[idx], dtype=float)
+            return (
+                np.all(np.isfinite(pos))
+                and np.all(np.isfinite(quat))
+                and abs(np.linalg.norm(quat) - 1.0) < 0.1
+            )
+
         samples = []
+        n_rejected = 0
         for _ in range(n_samples):
-            T_mocap_base = self._mocap_se3(self._MOCAP_BASE_IDX)
-            T_mocap_ee = T_mocap_base.inverse() * self._mocap_se3(self._MOCAP_EE_IDX)
-            samples.append(T_mocap_ee)
+            if _valid(self._MOCAP_BASE_IDX) and _valid(self._MOCAP_EE_IDX):
+                T_mocap_base = self._mocap_se3(self._MOCAP_BASE_IDX)
+                T_mocap_ee = T_mocap_base.inverse() * self._mocap_se3(self._MOCAP_EE_IDX)
+                samples.append(T_mocap_ee)
+            else:
+                n_rejected += 1
             time.sleep(sample_dt)
+        min_valid = max(1, (n_samples + 1) // 2)
+        if n_rejected:
+            print(
+                f"  mocap: rejected {n_rejected}/{n_samples} samples "
+                "(occluded body / no data)."
+            )
+        if len(samples) < min_valid:
+            print(
+                f"correct_alignment_from_mocap: only {len(samples)} valid mocap "
+                f"samples (need {min_valid}) — check that tiago_base and "
+                "tiago_endEffector are visible. Nothing changed."
+            )
+            return False
 
         t_mean = np.mean([s.translation for s in samples], axis=0)
         # Naive quaternion averaging — fine given the small spread expected
@@ -651,7 +932,7 @@ class Orchestrator:
         T_bias = T_fk_ee * T_mocap_ee.inverse()
         dt_mm = T_bias.translation * 1000
         print(
-            f"EE flex bias: {n_samples} samples, δt = {np.round(dt_mm, 2).tolist()} mm"
+            f"EE flex bias: {len(samples)} samples, δt = {np.round(dt_mm, 2).tolist()} mm"
         )
 
         # ── Bias-compensate the (already correctly localized) pylone pose,
@@ -838,11 +1119,23 @@ class Orchestrator:
         return self._pin_data.oMf[self._ee_frame_id].copy()
 
     def _ik_ee(
-        self, T_target: pin.SE3, q_seed: np.ndarray, iters: int = 60, tol: float = 1e-5
+        self,
+        T_target: pin.SE3,
+        q_seed: np.ndarray,
+        iters: int = 60,
+        tol: float = 1e-5,
+        q_ref: np.ndarray = None,
     ) -> np.ndarray:
         """Damped least-squares IK for the 7 right-arm joints placing
         _ee_frame_id at T_target. q_seed / return are the 7 arm values. Used
-        for a tiny (~cm) perturbation of a known config — converges fast."""
+        for a tiny (~cm) perturbation of a known config — converges fast.
+
+        q_ref (optional): secondary task pulling the arm's 1-dof redundancy
+        toward q_ref in the nullspace of the tool task — keeps a sequence of
+        solves (the linear insertion) from drifting along the self-motion
+        manifold, and lands exactly on q_ref when FK(q_ref) == T_target."""
+        if q_ref is not None:
+            return self._ik_ee_ref(T_target, q_seed, q_ref, iters, tol)
         q_full = pin.neutral(self.model)
         ri = self._right_arm_idx  # config (nq) index
         vi = self.model.joints[
@@ -868,23 +1161,103 @@ class Orchestrator:
             )
         return q
 
-    def _build_msg(self, q, dq, ddq, msg_id):
-        """Build one MpcInput. Cost weights are the global `weights:` block —
-        the SAME for every waypoint of every phase (p1/p2/p3/p4 and the deep
-        insert). The tool-tip target is always FK(q), so the joint-space
-        reference and the Cartesian target are always consistent."""
+    def _ik_ee_ref(self, T_target, q_seed, q_ref, iters, tol) -> np.ndarray:
+        """_ik_ee with a nullspace pull toward q_ref (see _ik_ee)."""
+        q_full = pin.neutral(self.model)
+        ri = self._right_arm_idx
+        vi = self.model.joints[
+            self.model.getJointId("tiago_pro/arm_right_1_joint")
+        ].idx_v
+        q_lo = self.model.lowerPositionLimit[ri : ri + 7]
+        q_hi = self.model.upperPositionLimit[ri : ri + 7]
+        q_ref = np.asarray(q_ref, dtype=float)
+        q = np.clip(np.array(q_seed, dtype=float), q_lo, q_hi)
+        for _ in range(iters):
+            q_full[ri : ri + 7] = q
+            pin.forwardKinematics(self.model, self._pin_data, q_full)
+            pin.updateFramePlacements(self.model, self._pin_data)
+            T_cur = self._pin_data.oMf[self._ee_frame_id]
+            err = pin.log6(T_cur.actInv(T_target)).vector
+            J = pin.computeFrameJacobian(
+                self.model, self._pin_data, q_full, self._ee_frame_id, pin.LOCAL
+            )[:, vi : vi + 7]
+            J_pinv = J.T @ np.linalg.inv(J @ J.T + 1e-6 * np.eye(6))
+            step = J_pinv @ err + (np.eye(7) - J_pinv @ J) @ (q_ref - q)
+            q = np.clip(q + step, q_lo, q_hi)
+            if np.linalg.norm(err) < tol and np.linalg.norm(step) < tol:
+                break
+        return q
+
+    def _sample_linear(self, path):
+        """Linear insertion / retraction — port of the Panda demo's
+        GraspPathGenerator.get_path(): the tool frame moves on a straight line
+        from FK(start of `path`) to FK(end of `path`) (translation lerp,
+        rotation slerp via exp3, as in Panda), timed by a jerk-limited
+        S-curve (insertion.linear_vel / _acc / _jerk), starting and ending
+        at rest. Only the HPP path's END CONFIGS are used, not its timing or
+        shape — p2 gives qpg -> qg, p3 (= p2.reverse()) gives qg -> qpg.
+
+        Unlike Panda (joint reference frozen at q0, only the Cartesian target
+        moves), each point's joint reference is IK of the line pose, pulled in
+        the nullspace toward the joint-space lerp of the two end configs —
+        so q stays consistent with the tool target and the leg begins/ends
+        exactly at the HPP configs (no joint jump into the next leg).
+
+        Returns (q_arr, dq_arr, ddq_arr) like _sample_path()."""
+        tr = path.timeRange()
+        q0 = self._extract_active_q(path.eval(tr.first)[0])
+        q1 = self._extract_active_q(path.eval(tr.second)[0])
+        T0, T1 = self._fk_ee(q0), self._fk_ee(q1)
+        dist = float(np.linalg.norm(T1.translation - T0.translation))
+        dR = pin.log3(T0.rotation.T @ T1.rotation)
+        s = _s_curve_profile(dist, INSERT_LIN_VEL, INSERT_LIN_ACC, INSERT_LIN_JERK, DT)
+
+        q_list = [q0]
+        worst = 0.0
+        q = q0.copy()
+        for si in s[1:]:
+            T = pin.SE3(
+                T0.rotation @ pin.exp3(dR * si),
+                (1.0 - si) * T0.translation + si * T1.translation,
+            )
+            q = self._ik_ee(T, q, q_ref=(1.0 - si) * q0 + si * q1)
+            worst = max(worst, float(np.linalg.norm(self._fk_ee(q).translation - T.translation)))
+            q_list.append(q)
+        q_arr = np.array(q_list)
+
+        n = len(q_arr)
+        dq_arr = np.zeros_like(q_arr)
+        ddq_arr = np.zeros_like(q_arr)
+        if n > 1:
+            dq_arr[:-1] = np.diff(q_arr, axis=0) / DT  # dq[-1] = 0: rest at the end
+            ddq_arr[:-1] = np.diff(dq_arr, axis=0) / DT
+        print(
+            f"    linear: {dist * 1e3:.1f} mm, rot {np.rad2deg(np.linalg.norm(dR)):.1f} deg, "
+            f"{(n - 1) * DT:.2f}s, max line error {worst * 1e3:.2f} mm, "
+            f"end joint dev {np.rad2deg(np.abs(q_arr[-1] - q1).max()):.2f} deg"
+        )
+        return q_arr, dq_arr, ddq_arr
+
+    def _build_msg(self, q, dq, ddq, msg_id, weights: dict, force: float = 0.0):
+        """Build one MpcInput with the given cost weights (one STAGE_WEIGHTS
+        entry, or a blend of two — see _append_weight_blend()). The tool-tip
+        target is always FK(q), so the joint-space reference and the
+        Cartesian target are always consistent.
+
+        force: desired contact force (N) along the tool's pushing axis, > 0 =
+        into the part. Tracked only where weights["w_force"] is non-zero."""
         msg = MpcInput()
         msg.id = msg_id
         msg.q = q.tolist()
         msg.qdot = dq.tolist()
         msg.qddot = ddq.tolist()
         msg.robot_effort = np.zeros(7).tolist()
-        msg.w_q = W_Q.tolist()
-        msg.w_qdot = W_QDOT.tolist()
-        msg.w_qddot = W_QDDOT.tolist()
-        msg.w_robot_effort = W_EFFORT.tolist()
-        msg.w_collision_avoidance = W_COLLISION
-        msg.w_nullspace_pos = W_NULLSPACE_POS
+        msg.w_q = weights["w_q"].tolist()
+        msg.w_qdot = weights["w_qdot"].tolist()
+        msg.w_qddot = weights["w_qddot"].tolist()
+        msg.w_robot_effort = weights["w_robot_effort"].tolist()
+        msg.w_collision_avoidance = float(weights["w_collision_avoidance"])
+        msg.w_nullspace_pos = float(weights["w_nullspace_pos"])
 
         T_ee = self._fk_ee(q)
         quat = pin.Quaternion(T_ee.rotation)
@@ -897,97 +1270,198 @@ class Orchestrator:
         ee_input.pose.orientation.y = float(quat.y)
         ee_input.pose.orientation.z = float(quat.z)
         ee_input.pose.orientation.w = float(quat.w)
-        ee_input.w_pose = list(np.concatenate([W_FRAME_TRANS, W_FRAME_ROT]))
+        ee_input.w_pose = weights["w_pose"].tolist()
 
-        # DAMSoftContactAugmentedFwdDynamics.update() asserts forces[frame_id]
-        # exists on every reference point — carry a zero-weight entry for the
-        # contact frame. No force setpoint / cost / constraint in this
-        # iteration (see ocp_definition_file.yaml comment).
+        # Force reference on the contact frame (DAMSoftContactAugmentedFwdDynamics
+        # also asserts forces[frame_id] exists on every point). Expressed in
+        # the contact frame itself (ocp cost_ref: LOCAL, 1D along local z) —
+        # NOT world-rotated like the Panda's T_final * f, which used
+        # LOCAL_WORLD_ALIGNED. Negated as in the Panda demo: the OCP's force
+        # state is -f_measured (agimus_controller _CONTACT_FORCE_SIGN), so a
+        # push into the part is a negative z force.
         force_input = MpcEEInput()
         force_input.frame_id = FORCE_FRAME_ID
         force_input.pose.orientation.w = 1.0  # valid unit quat (mocap_mpc_corrector)
+        force_input.force.force.z = -float(force)
+        force_input.w_force = weights["w_force"].tolist()
         msg.ee_inputs = [ee_input, force_input]
         return msg
 
-    def _append_deep_insert(self, msgs: list, idx: int) -> int:
-        """Continue p2 INTO the part: after the insertion path reaches qg
-        (tool on the nominal surface), interpolate q in joint space from qg
-        to qg_deep — the config, IK-solved, that puts the tool PRESS_DEPTH
-        further along the approach direction. Ramp in over PRESS_RAMP_S,
-        dwell PRESS_HOLD_S, ramp back to qg.
+    @staticmethod
+    def _weights_from_msg(msg) -> dict:
+        """Inverse of _build_msg's weight fields — the weights an already
+        built/published MpcInput carries."""
+        return {
+            "w_q": np.array(msg.w_q, dtype=float),
+            "w_qdot": np.array(msg.w_qdot, dtype=float),
+            "w_qddot": np.array(msg.w_qddot, dtype=float),
+            "w_robot_effort": np.array(msg.w_robot_effort, dtype=float),
+            "w_collision_avoidance": float(msg.w_collision_avoidance),
+            "w_nullspace_pos": float(msg.w_nullspace_pos),
+            "w_pose": np.array(msg.ee_inputs[0].w_pose, dtype=float),
+            "w_force": np.array(msg.ee_inputs[1].w_force, dtype=float),
+        }
 
-        This replaces the earlier Cartesian-target march: q and the tool
-        target are now always consistent (no state_reg vs frame-tracking
-        tug-of-war), and it's a plain joint-space reference with the SAME
-        cost weights as every other phase. With a wall the real contact
-        stops the arm short of qg_deep — the residual position error is the
-        push. Force handling is deferred (see ocp_definition_file.yaml)."""
+    def _append_weight_blend(
+        self, msgs: list, idx: int, q_hold, w_from: dict, w_to: dict, label: str
+    ) -> int:
+        """Gain scheduling between two stages, as in the Panda demo's
+        _insert_sequence_to_buffer(): hold the robot still at q_hold (zero
+        dq / ddq) for WEIGHT_INTERP_TIME while the cost weights blend
+        linearly from w_from to w_to. The next stage then starts at exactly
+        w_to (alpha = 1 is not emitted here).
+
+        Skipped (returns idx unchanged) when there is nothing to blend from
+        (w_from None) or the two weight sets are identical — so stages left
+        equal in the yaml cost no extra time."""
+        if w_from is None or _weights_equal(w_from, w_to):
+            return idx
+        n = int(np.ceil(WEIGHT_INTERP_TIME / DT))
+        if n <= 0:
+            return idx
+        q_hold = np.array(q_hold, dtype=float)
+        zero = np.zeros_like(q_hold)
+        for i in range(n):
+            w = _interpolate_weights(w_from, w_to, i / n)
+            msgs.append(self._build_msg(q_hold, zero, zero, idx, w))
+            idx += 1
+        print(f"  weight blend -> {label}: {n} waypoints ({n * DT:.2f}s, robot holds)")
+        return idx
+
+    def _append_metal_deburring(self, msgs: list, idx: int, weights: dict) -> int:
+        """deburring_motion stage after the linear insertion — port of the
+        Panda MetalDeburringPathGenerator.get_path() force profile (see the
+        METAL comment block at module top), with the arm held stationary at
+        qg (no tool-joint sweep). Force reference is along the tool axis,
+        > 0 = into the part."""
+        m = METAL
         q_g = np.array(msgs[-1].q)
-        if self.qpg is None:
-            raise RuntimeError("_append_deep_insert needs self.qpg — run plan().")
-        T_g = self._fk_ee(q_g)
-        p_pre = self._fk_ee(self._extract_active_q(self.qpg)).translation
-        approach = T_g.translation - p_pre
-        n = np.linalg.norm(approach)
-        if n < 1e-6:
-            raise RuntimeError("p2 approach vector is ~zero — cannot deep-insert.")
-        approach /= n  # world frame, the direction p2 came in — no sign guess
-
-        T_deep = pin.SE3(T_g.rotation, T_g.translation + PRESS_DEPTH * approach)
-        q_deep = self._ik_ee(T_deep, q_g)
-        residual = np.linalg.norm(self._fk_ee(q_deep).translation - T_deep.translation)
-        print(
-            f"  deep insert: +{PRESS_DEPTH * 1e3:.0f} mm along {np.round(approach, 2)}, "
-            f"IK residual {residual * 1e3:.2f} mm, "
-            f"joint move {np.round(np.rad2deg(q_deep - q_g), 1)} deg"
-        )
-
-        ramp_n = max(1, round(PRESS_RAMP_S / DT))
-        hold_n = max(1, round(PRESS_HOLD_S / DT))
-        pre_n = max(0, round(POST_P2_HOLD_S / DT))
-        alphas = np.concatenate(
+        zero = np.zeros(7)
+        f_pos, f_deb = m["positioning_force"], m["deburring_force"]
+        r_up, r_down = m["force_rate_up"], m["force_rate_down"]
+        n_pos = ceil(m["positioning_time"] / DT)
+        n_deb = ceil(m["deburring_time"] / DT)
+        n_unload = ceil(f_pos / r_down / DT)
+        forces = np.concatenate(
             [
-                np.zeros(pre_n),  # dwell at qg (p2 done, tool on the surface)
-                np.linspace(0.0, 1.0, ramp_n, endpoint=False),  # push in
-                np.ones(hold_n),  # dwell at qg_deep
-                np.linspace(1.0, 0.0, ramp_n, endpoint=False),  # back to qg
+                _metal_force_ramp(0.0, f_pos, f_pos, n_pos, r_up, r_down),
+                _metal_force_ramp(f_pos, f_deb, f_pos, n_deb, r_up, r_down),
+                f_pos - r_down * np.arange(n_unload) * DT,
             ]
         )
-        print(
-            f"    schedule: {pre_n} at qg / {ramp_n} in / {hold_n} at qg_deep / "
-            f"{ramp_n} out  = {len(alphas)} wp ({len(alphas) * DT:.1f}s)"
-        )
-        dq_zero = np.zeros(7)
-        ddq_zero = np.zeros(7)
-        for a in alphas:
-            q_i = q_g + a * (q_deep - q_g)
-            msgs.append(self._build_msg(q_i, dq_zero, ddq_zero, idx))
+        for f in forces:
+            msgs.append(self._build_msg(q_g, zero, zero, idx, weights, f))
             idx += 1
+
+        if not np.any(weights["w_force"]):
+            print(
+                "    WARNING: deburring_motion w_desired_force is zero — "
+                "force reference not tracked."
+            )
+        print(
+            f"  metal deburring (stationary at qg): {len(forces)} wp "
+            f"({len(forces) * DT:.1f}s) = positioning {n_pos * DT:.1f}s + "
+            f"deburring {n_deb * DT:.1f}s + unload {n_unload * DT:.1f}s, "
+            f"force up to {f_deb:g} N"
+        )
         return idx
+
+    # Max joint jump allowed between the end of one leg's reference and the
+    # start of the next. Anything above this is published as a step that the
+    # MPC chases at full speed — refuse instead.
+    MAX_LEG_JUMP_RAD = 0.01
+
+    def _check_leg_continuity(self, msgs: list, q_arr, label: str) -> None:
+        """Refuse a reference that jumps between legs. Typical causes: a
+        reversed leg built from a stale forward leg (p2 replanned by
+        correct_alignment_from_mocap() without update_reversals() -> p3
+        still retracts from the OLD qg), or a path whose start isn't where
+        the previous one ended."""
+        if not msgs:
+            return
+        q_prev = np.array(msgs[-1].q)
+        jump = np.abs(np.asarray(q_arr[0]) - q_prev)
+        if jump.max() > self.MAX_LEG_JUMP_RAD:
+            d_ee = np.linalg.norm(
+                self._fk_ee(np.asarray(q_arr[0])).translation
+                - self._fk_ee(q_prev).translation
+            )
+            raise RuntimeError(
+                f"{label} starts {np.rad2deg(jump.max()):.2f} deg "
+                f"(joint {int(jump.argmax()) + 1}) / {d_ee * 1e3:.1f} mm (tool) away "
+                f"from where the previous leg ends — the MPC would jump there at "
+                f"full speed. If p2 was replanned (correct_alignment_from_mocap), "
+                f"call o.update_reversals() first. Nothing was published."
+            )
+
+    def _print_leg_speed(self, q_arr, label: str) -> None:
+        """Peak joint / tool speed of a leg's reference, to spot a leg that
+        is played back faster than intended."""
+        q_arr = np.asarray(q_arr)
+        if len(q_arr) < 2:
+            return
+        dq = np.abs(np.diff(q_arr, axis=0)).max(axis=0) / DT
+        p = np.array([self._fk_ee(q).translation for q in q_arr])
+        v_ee = np.linalg.norm(np.diff(p, axis=0), axis=1) / DT
+        print(
+            f"    {label} reference: peak tool speed {v_ee.max():.3f} m/s, "
+            f"peak joint speed {dq.max():.3f} rad/s (joint {int(dq.argmax()) + 1}), "
+            f"{(len(q_arr) - 1) * DT:.2f}s"
+        )
 
     def _build_messages(self, paths: list, n_hold: int = 200) -> list:
         """
-        paths : list of (path, label) tuples to concatenate.
+        paths : list of (path, label, stage) tuples to concatenate; stage is
+                a WEIGHT_STAGES key selecting that leg's cost weights.
         n_hold: number of hold waypoints appended at the end.
+
+        Gain scheduling: before each leg whose stage weights differ from the
+        weights currently in force, _append_weight_blend() inserts a
+        stationary blend, held at the leg's first configuration (= where the
+        previous leg / previous run ended). "Currently in force" carries over
+        between execute() calls (self._last_weights = the last MpcInput
+        actually published), so a staged run — execute([p1]), then
+        execute([p1_correction, p2, ...]) — blends from where the previous
+        run left the MPC.
         """
         msgs = []
         idx = 0
-        for path, label in paths:
-            q_arr, dq_arr, ddq_arr = self._sample_path(path)
-            print(f"  {label}: {len(q_arr)} waypoints")
+        w_cur = self._last_weights
+        # {index of the first message published after the command: speed}
+        self._spindle_events = {}
+        for path, label, stage in paths:
+            w_stage = STAGE_WEIGHTS[stage]
+            if stage == STAGE_INSERT and INSERTION_MODE == "linear":
+                q_arr, dq_arr, ddq_arr = self._sample_linear(path)
+            else:
+                q_arr, dq_arr, ddq_arr = self._sample_path(path)
+            self._check_leg_continuity(msgs, q_arr, label)
+            self._print_leg_speed(q_arr, label)
+            idx = self._append_weight_blend(msgs, idx, q_arr[0], w_cur, w_stage, stage)
+            w_cur = w_stage
+            print(f"  {label} [{stage}]: {len(q_arr)} waypoints")
             for q, dq, ddq in zip(q_arr, dq_arr, ddq_arr):
-                msgs.append(self._build_msg(q, dq, ddq, idx))
+                msgs.append(self._build_msg(q, dq, ddq, idx, w_stage))
                 idx += 1
             if "insertion" in label:
-                idx = self._append_deep_insert(msgs, idx)
-        q_final = msgs[-1].q
-        dq_zero = np.zeros(len(msgs[-1].qdot)).tolist()
-        ddq_zero = np.zeros(len(msgs[-1].qddot)).tolist()
+                w_contact = dict(STAGE_WEIGHTS[STAGE_CONTACT])
+                if METAL["w_force"] is not None:  # per-hole force weight
+                    w_contact["w_force"] = METAL["w_force"]
+                # Spindle on from the start of the stage (the stationary weight
+                # blend doubles as spin-up time), off once the force is unloaded.
+                if SPINDLE["enabled"]:
+                    self._spindle_events[len(msgs)] = SPINDLE["speed"]
+                idx = self._append_weight_blend(
+                    msgs, idx, msgs[-1].q, w_cur, w_contact, STAGE_CONTACT
+                )
+                w_cur = w_contact
+                idx = self._append_metal_deburring(msgs, idx, w_contact)
+                if SPINDLE["enabled"]:
+                    self._spindle_events[len(msgs)] = 0.0
+        q_final = np.array(msgs[-1].q)
+        zero = np.zeros_like(q_final)
         for _ in range(n_hold):
-            msg = self._build_msg(
-                np.array(q_final), np.array(dq_zero), np.array(ddq_zero), idx
-            )
-            msgs.append(msg)
+            msgs.append(self._build_msg(q_final, zero, zero, idx, w_cur))
             idx += 1
         print(f"  {len(msgs)} MpcInput messages total ({n_hold} hold points appended).")
         return msgs
@@ -1048,17 +1522,32 @@ class Orchestrator:
             print("No path available — run plan() first.")
             return
 
-        _labels = {
-            id(self.p1): "p1 (approach)",
-            id(self.p2): "p2 (insertion)",
-            id(self.p3): "p3 (retraction)",
-            id(self.p4): "p4 (retreat)",
-        }
+        # (label, weight stage) per known leg — the Panda demo's split:
+        # free-space legs follow_joint_trajectory, in/out of the hole
+        # insert_retract_tool (the metal deburring after p2 is deburring_motion).
+        _legs = {}
+        for attr, label, stage in (
+            ("p1", "p1 (approach)", STAGE_FREE),
+            ("p1_correction", "p1_correction (realign)", STAGE_FREE),
+            ("p2", "p2 (insertion)", STAGE_INSERT),
+            ("p3", "p3 (retraction)", STAGE_INSERT),
+            ("p1_correction_reverse", "p1_correction_reverse (undo realign)", STAGE_FREE),
+            ("p4", "p4 (retreat)", STAGE_FREE),
+        ):
+            p = getattr(self, attr, None)
+            if p is not None:
+                _legs[id(p)] = (label, stage)
         if paths is None:
             paths = [self.p1, self.p2, self.p3, self.p4]
-        named = [(p, _labels.get(id(p), f"path_{i + 1}")) for i, p in enumerate(paths)]
+        named = []
+        for i, p in enumerate(paths):
+            label, stage = _legs.get(id(p), (f"path_{i + 1}", STAGE_FREE))
+            named.append((p, label, stage))
 
         _reload_weights()  # pick up edits to hpp_orchestrator_params.yaml without a restart
+        _reload_insertion()
+        _reload_metal()
+        _reload_spindle()
         print("Sampling trajectories …")
         self._messages = self._build_messages(named)
 
@@ -1081,8 +1570,15 @@ class Orchestrator:
         period = DT
         next_t = time.perf_counter()
         late = 0
+        spindle_on = False
+        if self._spindle_events:
+            self._spindle_publisher()
         try:
             while not self._ros_node._done:
+                speed = self._spindle_events.get(self._ros_node._idx)
+                if speed is not None:
+                    self.set_spindle_speed(speed)
+                    spindle_on = speed != 0.0
                 self._ros_node._publish_next()
                 rclpy.spin_once(self._ros_node, timeout_sec=0.0)
                 next_t += period
@@ -1104,6 +1600,13 @@ class Orchestrator:
                 except KeyboardInterrupt:
                     print("\n  record: linger stopped early.")
         finally:
+            if spindle_on:  # interrupted mid-deburring: never leave it spinning
+                self.set_spindle_speed(0.0)
+            # Weights the MPC is left holding (also right after a Ctrl-C) —
+            # the blend start for the next execute().
+            n_sent = self._ros_node._idx
+            if n_sent > 0:
+                self._last_weights = self._weights_from_msg(self._messages[n_sent - 1])
             if late:
                 print(f"  publish loop fell behind on {late} iteration(s)")
             self._stop_bag(bag)
@@ -1588,41 +2091,114 @@ class Orchestrator:
 
     # ── Controller activation ─────────────────────────────────────────────────
 
+    def _switch_controllers(self, activate, deactivate, timeout: float = 5.0) -> bool:
+        """controller_manager SwitchController service call (the API behind
+        `ros2 control switch_controllers`), STRICT: all or nothing."""
+        node = self._ensure_ros_node()
+        cli = node.create_client(SwitchController, "/controller_manager/switch_controller")
+        try:
+            if not cli.wait_for_service(timeout_sec=timeout):
+                print("  /controller_manager/switch_controller not available.")
+                return False
+            req = SwitchController.Request()
+            req.activate_controllers = list(activate)
+            req.deactivate_controllers = list(deactivate)
+            req.strictness = SwitchController.Request.STRICT
+            req.activate_asap = True
+            req.timeout.sec = int(timeout)
+            fut = cli.call_async(req)
+            rclpy.spin_until_future_complete(node, fut, timeout_sec=timeout + 1.0)
+            if not fut.done() or fut.result() is None:
+                print(f"  switch_controllers timed out (+{activate} -{deactivate}).")
+                return False
+            if not fut.result().ok:
+                print(f"  switch_controllers rejected (+{activate} -{deactivate}).")
+                return False
+            return True
+        finally:
+            node.destroy_client(cli)
+
+    def _ensure_ros_node(self) -> Node:
+        if self._ros_node is None:
+            self._ros_node = _TrajectoryPublisherNode([])
+        return self._ros_node
+
     def activate_lfc(self) -> None:
-        """Switch arm_right_controller → LFC + JSE. Call this when ready to move."""
+        """Switch arm_right_controller → LFC + JSE, and the right tool to its
+        velocity (spindle) controller. Call this when ready to move."""
         print("Activating LFC controllers …")
-        subprocess.run(
-            [
-                "ros2",
-                "control",
-                "switch_controllers",
-                "--deactivate",
-                "arm_right_controller",
-                "--activate",
-                "linear_feedback_controller",
-                "joint_state_estimator",
-            ],
-            check=True,
-        )
+        if not self._switch_controllers(
+            ["linear_feedback_controller", "joint_state_estimator"],
+            ["arm_right_controller"],
+        ):
+            raise RuntimeError("Failed to activate the LFC controllers.")
         print("LFC controllers active.")
+        self.activate_spindle()
 
     def deactivate_lfc(self) -> None:
-        """Switch LFC + JSE → arm_right_controller. Call this to return to position control."""
+        """Switch LFC + JSE → arm_right_controller (and the spindle back to the
+        effort controller). Call this to return to position control."""
+        self.deactivate_spindle()
         print("Deactivating LFC controllers …")
-        subprocess.run(
-            [
-                "ros2",
-                "control",
-                "switch_controllers",
-                "--deactivate",
-                "linear_feedback_controller",
-                "joint_state_estimator",
-                "--activate",
-                "arm_right_controller",
-            ],
-            check=True,
-        )
+        if not self._switch_controllers(
+            ["arm_right_controller"],
+            ["linear_feedback_controller", "joint_state_estimator"],
+        ):
+            raise RuntimeError("Failed to deactivate the LFC controllers.")
         print("arm_right_controller active.")
+
+    # ── Spindle ───────────────────────────────────────────────────────────────
+
+    def activate_spindle(self) -> bool:
+        """Switch spindle.effort_controller → spindle.controller (velocity).
+        Called by activate_lfc(); a failure only warns (the arm still runs)."""
+        _reload_spindle()
+        if not SPINDLE["enabled"]:
+            return False
+        ok = self._switch_controllers([SPINDLE["controller"]], [SPINDLE["effort_controller"]])
+        print(
+            f"Spindle controller {SPINDLE['controller']} active."
+            if ok
+            else f"WARNING: could not activate {SPINDLE['controller']} — spindle won't run."
+        )
+        return ok
+
+    def deactivate_spindle(self) -> bool:
+        """Stop the spindle, switch back to spindle.effort_controller."""
+        _reload_spindle()
+        if not SPINDLE["enabled"]:
+            return False
+        self.set_spindle_speed(0.0)
+        return self._switch_controllers([SPINDLE["effort_controller"]], [SPINDLE["controller"]])
+
+    def set_spindle_speed(self, speed: float = None) -> None:
+        """Publish [speed] on /<spindle.controller>/commands (step, no ramp).
+        speed=None → spindle.speed from the yaml. 0.0 stops it."""
+        if speed is None:
+            _reload_spindle()
+            speed = SPINDLE["speed"]
+        self._spindle_publisher().publish(Float64MultiArray(data=[float(speed)]))
+        print(f"  spindle speed -> {float(speed):g}")
+
+    def _spindle_publisher(self):
+        """Publisher on /<spindle.controller>/commands, created once (execute()
+        creates it before its timed loop, so no discovery wait mid-trajectory)."""
+        node = self._ensure_ros_node()
+        topic = f"/{SPINDLE['controller']}/commands"
+        if self._spindle_pub is None or self._spindle_pub.topic_name != topic:
+            if self._spindle_pub is not None:
+                node.destroy_publisher(self._spindle_pub)
+            self._spindle_pub = node.create_publisher(Float64MultiArray, topic, 10)
+            # let the controller's subscription match before the first command
+            t0 = time.time()
+            while self._spindle_pub.get_subscription_count() == 0 and time.time() - t0 < 1.0:
+                time.sleep(0.05)
+            if self._spindle_pub.get_subscription_count() == 0:
+                print(f"  WARNING: nobody subscribes to {topic} — is {SPINDLE['controller']} active?")
+        return self._spindle_pub
+
+    def spindle_off(self) -> None:
+        self.set_spindle_speed(0.0)
 
     # ── Combined ──────────────────────────────────────────────────────────────
 

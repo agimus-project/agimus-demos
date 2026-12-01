@@ -78,6 +78,7 @@ Optional arguments:
 | Argument | Default | Description |
 |---|---|---|
 | `use_rviz` | `false` | Open RViz |
+| `use_plotjuggler` | `false` | Open PlotJuggler with `plotjuggler/plotjuggler_view.xml` (measured vs target force; needs `use_force_feedback:=true` for `/sensor_with_force`) |
 | `use_mpc_debugger` | `false` | Launch MPC debugger |
 
 ### Step 2 — Launch the HPP orchestrator
@@ -92,7 +93,7 @@ python3 src/agimus-demos/agimus_demo_07_fixed_tiago_pro_deburring/hpp/orchestrat
 
 ```python
 o.sync_from_robot()      # sync right arm position from Gazebo
-o.activate_lfc()         # switch arm to torque control
+o.activate_lfc()         # switch arm to torque control + tool to its spindle velocity controller
 o.plan()                 # run HPP planner
 
 # Execute full sequence or step by step
@@ -106,6 +107,11 @@ o.compare_pose()         # vs qg (insertion goal)
 
 # Or plan and execute at once (after activate_lfc)
 o.plan_and_execute()
+
+# Spindle (config/hpp_orchestrator_params.yaml `spindle:`): execute() spins it
+# at spindle.speed during the metal deburring stage only. Manual control:
+o.set_spindle_speed(2.0) # or () for spindle.speed from the yaml
+o.spindle_off()
 
 # Visualise in Viser
 o.init_viewer()
