@@ -46,6 +46,9 @@
   <exec_depend>visualization_msgs</exec_depend>
   <exec_depend>ros2launch</exec_depend>
   <exec_depend>xacro</exec_depend>
+  <exec_depend>launch_pal</exec_depend>
+  <exec_depend>launch_param_builder</exec_depend>
+  <exec_depend>tiago_pro_description</exec_depend>
   <exec_depend>python3-tqdm</exec_depend>
   <exec_depend>python_qt_binding</exec_depend>
   <exec_depend>qt_gui</exec_depend>

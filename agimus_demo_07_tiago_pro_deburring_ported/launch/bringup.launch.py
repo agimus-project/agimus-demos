@@ -1,5 +1,7 @@
 import math
 import os
+import tempfile
+from pathlib import Path
 
 import yaml
 from agimus_demos_common.launch_utils import (
@@ -12,6 +14,8 @@ from launch.conditions import IfCondition
 from launch_ros.actions import Node
 from launch_ros.parameter_descriptions import ParameterFile, ParameterValue
 from launch_ros.substitutions import FindPackageShare
+from launch_pal import calibration_utils
+from launch_param_builder import load_xacro
 
 from launch import LaunchContext, LaunchDescription
 from launch.actions import (
@@ -48,6 +52,19 @@ REMOTE_LFC_OVERRIDE = f"/tmp/{PKG}_lfc_override_params.yaml"
 REMOTE_TOOL_JOINT_CONTROLLER_PARAMS = f"/tmp/{PKG}_{TOOL_JOINT_CONTROLLER}.yaml"
 SPAWNER_ARGS = "--inactive --controller-manager-timeout 10000000"
 
+# Hardware configuration of the TIAGo Pro, given both to the robot bringup and
+# to the robot description built by this launch file.
+ROBOT_CONFIG = {
+    "end_effector_right": "pal-atc",
+    "end_effector_left": "pal-pro-gripper",
+    "ft_sensor_right": "ati",
+}
+# Robot description with the collision capsules (`with_sc:=true`) used by the
+# MPC and the planner. Published by this launch file instead of relying on the
+# `/robot_description` of the robot, which on hardware comes from the packages
+# installed on the robot and lacks the capsules of this workspace.
+ROBOT_DESCRIPTION_TOPIC = "/robot_description_with_collision"
+
 
 def config_file(name: str) -> str:
     return os.path.join(get_package_share_directory(PKG), "config", name)
@@ -58,6 +75,21 @@ def load_pylone_pose() -> dict:
         pose = yaml.safe_load(f)
     pose.setdefault("pylone_quat", [0.0, 0.0, 0.0, 1.0])
     return pose
+
+
+def build_robot_description() -> str:
+    """Builds the TIAGo Pro URDF with the collision capsules, the same way as
+    `tiago_pro_description/launch/robot_state_publisher.launch.py`, including
+    its URDF calibration."""
+    share = Path(get_package_share_directory("tiago_pro_description"))
+    xacro_args = {**ROBOT_CONFIG, "with_sc": "true"}
+    with tempfile.TemporaryDirectory() as calibration_dir:
+        xacro_args.update(
+            calibration_utils.apply_urdf_calibration(
+                share / "urdf" / "calibration", Path(calibration_dir)
+            )
+        )
+        return load_xacro(share / "robots" / "tiago_pro.urdf.xacro", xacro_args)
 
 
 def quat_to_rpy(q: list[float]) -> tuple[float, float, float]:
@@ -209,9 +241,7 @@ def launch_setup(
         "tiago_pro_common.launch.py",
         extra_launch_arguments={
             "tuck_arm": "False",
-            "end_effector_right": "pal-atc",
-            "end_effector_left": "pal-pro-gripper",
-            "ft_sensor_right": "ati",
+            **ROBOT_CONFIG,
             "plotjuggler_config_path": plotjuggler_config_path,
             # Removes arm_right_7_joint from the joints controlled by the LFC.
             "lfc_override_params_file": config_file("lfc_override_simu_params.yaml"),
@@ -246,6 +276,21 @@ def launch_setup(
         package="agimus_demos_common",
         executable="wait_for_non_zero_joints_node",
         parameters=[get_use_sim_time()],
+        output="screen",
+    )
+
+    robot_description_publisher_node = Node(
+        package="agimus_demos_common",
+        executable="string_publisher",
+        name="robot_description_with_collision_publisher",
+        parameters=[
+            {
+                "topic_name": ROBOT_DESCRIPTION_TOPIC,
+                "string_value": ParameterValue(
+                    build_robot_description(), value_type=str
+                ),
+            }
+        ],
         output="screen",
     )
 
@@ -344,6 +389,7 @@ def launch_setup(
             },
         ],
         remappings=[
+            ("/robot_description", ROBOT_DESCRIPTION_TOPIC),
             ("robot_description_semantic", "robot_srdf_description"),
             (
                 "sensor",
@@ -395,10 +441,10 @@ def launch_setup(
                 ),
             },
         ],
-        # TIAGo publishes single robot and environment descriptions, both
-        # with collision capsules.
+        # Single robot and environment descriptions, both with collision
+        # capsules.
         remappings=[
-            ("/robot_description_with_collision", "/robot_description"),
+            ("/robot_description", ROBOT_DESCRIPTION_TOPIC),
             ("/environment_description_with_collision", "/environment_description"),
             ("/environment_description_without_collision", "/environment_description"),
         ]
@@ -441,6 +487,7 @@ def launch_setup(
     return robot_bringup + [
         spawn_pylone_node,
         wait_for_non_zero_joints_node,
+        robot_description_publisher_node,
         environment_publisher_node,
         environment_tf_node,
         pylone_tf_node,
