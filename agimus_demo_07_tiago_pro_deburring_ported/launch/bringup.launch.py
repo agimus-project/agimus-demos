@@ -82,7 +82,10 @@ def build_robot_description() -> str:
     `tiago_pro_description/launch/robot_state_publisher.launch.py`, including
     its URDF calibration."""
     share = Path(get_package_share_directory("tiago_pro_description"))
-    xacro_args = {**ROBOT_CONFIG, "with_sc": "true"}
+    # `tiago_pro_head_description` defaults `camera_model` to `realsense-d435i`
+    # but ships no `realsense-d435i_cover_link.stl`, so Pinocchio fails to load
+    # the visual geometry. The d435 macro defines the same links and frames.
+    xacro_args = {**ROBOT_CONFIG, "with_sc": "true", "camera_model": "realsense-d435"}
     with tempfile.TemporaryDirectory() as calibration_dir:
         xacro_args.update(
             calibration_utils.apply_urdf_calibration(
