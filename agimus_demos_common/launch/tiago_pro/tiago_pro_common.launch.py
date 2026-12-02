@@ -211,8 +211,10 @@ def launch_setup(
             prefix="xterm -e",
         )
 
-        return [
-            spawn_lfc_controllers,
+        # With `launch_lfc:=false` the caller spawns the LFC controllers itself
+        # (e.g. on the robot, from parameter files copied there).
+        launch_lfc_bool = context.perform_substitution(launch_lfc).lower() == "true"
+        return ([spawn_lfc_controllers] if launch_lfc_bool else []) + [
             activate_controllers,
             robot_srdf_publisher_node,
             rviz_node,

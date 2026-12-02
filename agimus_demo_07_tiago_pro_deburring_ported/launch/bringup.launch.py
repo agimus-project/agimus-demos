@@ -37,15 +37,16 @@ ROBOT_USER = "pal"
 LFC_CONTROLLERS = ["linear_feedback_controller", "joint_state_estimator"]
 TOOL_JOINT_CONTROLLER = "arm_right_7_joint_position_controller"
 
-# On the real robot the parameter files are read by the controller manager,
-# so they are copied to the robot. The spawner checks that they also exist
-# locally, hence the same paths are used on both computers.
+# Paths on the robot of the parameter files read by its controller manager.
+# As in the panda demo (franka_remote_hardware.launch.py), the files are sent
+# directly to these paths with scp and the spawners run on the robot.
 REMOTE_LFC_PARAMS = {
     "joint_state_estimator_params.yaml": "/tmp/joint_state_estimator_params.yaml",
     "linear_feedback_controller_params.yaml": "/tmp/linear_feedback_controller_params.yaml",
 }
 REMOTE_LFC_OVERRIDE = f"/tmp/{PKG}_lfc_override_params.yaml"
 REMOTE_TOOL_JOINT_CONTROLLER_PARAMS = f"/tmp/{PKG}_{TOOL_JOINT_CONTROLLER}.yaml"
+SPAWNER_ARGS = "--inactive --controller-manager-timeout 10000000"
 
 
 def config_file(name: str) -> str:
@@ -82,8 +83,9 @@ def run_next_or_shutdown(next_actions: list[LaunchDescriptionEntity]):
 def generate_remote_setup(
     robot_ip: str, on_done: list[LaunchDescriptionEntity]
 ) -> list[LaunchDescriptionEntity]:
-    """Copies the LFC and tool joint controller parameters to the robot, then
-    starts `on_done`. Every step starts once the previous one succeeded.
+    """Copies the LFC and tool joint controller parameters to the robot, spawns
+    these controllers (inactive) on the robot, then starts `on_done`. Every
+    step starts once the previous one succeeded.
     Assumes ssh keys are exchanged with `pal@<robot_ip>`.
     """
     remote = f"{ROBOT_USER}@{robot_ip}"
@@ -105,10 +107,6 @@ def generate_remote_setup(
             "tiago-ssh-check-keys",
             f"ssh -o BatchMode=yes -o ConnectTimeout=5 {remote} exit",
         ),
-        (
-            "tiago-local-copy-params",
-            " && ".join(f"cp {src} {dst}" for src, dst in files.items()),
-        ),
     ]
     for src, dst in files.items():
         file_name = os.path.splitext(os.path.basename(src))[0].replace("_params", "")
@@ -126,6 +124,24 @@ def generate_remote_setup(
             "; ".join(f"{cmd} >/dev/null 2>&1" for cmd in unload) + "; true",
         )
     )
+
+    # The spawners run on the robot: the parameter files only exist there
+    # (the spawner checks that they exist on the computer it runs on).
+    lfc_param_files = list(REMOTE_LFC_PARAMS.values()) + [REMOTE_LFC_OVERRIDE]
+    spawners = {
+        "tiago-spawn-lfc": (LFC_CONTROLLERS, lfc_param_files),
+        "tiago-spawn-tool-joint-controller": (
+            [TOOL_JOINT_CONTROLLER],
+            [REMOTE_TOOL_JOINT_CONTROLLER_PARAMS],
+        ),
+    }
+    for name, (names, param_files) in spawners.items():
+        spawner = " ".join(
+            ["ros2 run controller_manager spawner", *names, SPAWNER_ARGS]
+            + [f"--param-file {f}" for f in param_files]
+        )
+        # Interactive shell to source the ROS environment of the robot.
+        commands.append((name, f"ssh {remote} \"bash -ic '{spawner}'\""))
 
     processes = [
         ExecuteProcess(
@@ -198,36 +214,33 @@ def launch_setup(
             "ft_sensor_right": "ati",
             "plotjuggler_config_path": plotjuggler_config_path,
             # Removes arm_right_7_joint from the joints controlled by the LFC.
-            "lfc_override_params_file": (
-                config_file("lfc_override_simu_params.yaml")
-                if use_gazebo
-                else REMOTE_LFC_OVERRIDE
-            ),
+            "lfc_override_params_file": config_file("lfc_override_simu_params.yaml"),
+            # On the real robot the LFC is spawned on the robot, see
+            # generate_remote_setup().
+            "launch_lfc": str(use_gazebo),
         },
     )
 
     # Holds the tool joint. Activated by the sequencer together with the LFC.
+    # On the real robot it is spawned on the robot, see generate_remote_setup().
     tool_joint_controller_spawner = Node(
         package="controller_manager",
         executable="spawner",
         arguments=[
             TOOL_JOINT_CONTROLLER,
-            "--inactive",
+            *SPAWNER_ARGS.split(),
             "--param-file",
-            (
-                config_file(f"{TOOL_JOINT_CONTROLLER}_simu.yaml")
-                if use_gazebo
-                else REMOTE_TOOL_JOINT_CONTROLLER_PARAMS
-            ),
-            "--controller-manager-timeout",
-            "10000000",
+            config_file(f"{TOOL_JOINT_CONTROLLER}_simu.yaml"),
         ],
         output="screen",
     )
 
-    robot_bringup = [tiago_robot_launch, tool_joint_controller_spawner]
-    if robot_ip != "" and not use_gazebo:
-        robot_bringup = generate_remote_setup(robot_ip, robot_bringup)
+    if use_gazebo:
+        robot_bringup = [tiago_robot_launch, tool_joint_controller_spawner]
+    elif robot_ip == "":
+        raise RuntimeError("`robot_ip` is required with `use_gazebo:=false`.")
+    else:
+        robot_bringup = generate_remote_setup(robot_ip, [tiago_robot_launch])
 
     wait_for_non_zero_joints_node = Node(
         package="agimus_demos_common",
