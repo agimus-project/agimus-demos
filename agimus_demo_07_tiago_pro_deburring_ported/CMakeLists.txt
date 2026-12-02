@@ -16,11 +16,21 @@ find_package(ament_cmake_auto REQUIRED)
 ament_auto_find_build_dependencies()
 
 #
-# Force sensor filter (C++ node).
+# Force sensor filter.
 #
+generate_parameter_library(force_sensor_filter_parameters
+                           src/force_sensor_filter_parameters.yaml)
+
+ament_auto_add_library(
+  force_sensor_filter SHARED
+  src/force_sensor_filter.cpp
+  include/${PROJECT_NAME}/force_sensor_filter.hpp)
+target_link_libraries(force_sensor_filter pinocchio::pinocchio
+                      force_sensor_filter_parameters)
+
 ament_auto_add_executable(force_sensor_filter_node
-                          src/force_sensor_filter_node.cpp)
-target_link_libraries(force_sensor_filter_node pinocchio::pinocchio)
+                          src/force_sensor_filter_main.cpp)
+target_link_libraries(force_sensor_filter_node force_sensor_filter)
 
 #
 # Build Python package.
@@ -33,8 +43,11 @@ generate_parameter_module(
 ament_python_install_package(${PROJECT_NAME} SCRIPTS_DESTINATION
                              lib/${PROJECT_NAME})
 
-# Rosbag recording helper: `ros2 run <pkg> record_rosbag.sh`
-install(PROGRAMS scripts/record_rosbag.sh DESTINATION lib/${PROJECT_NAME})
+install(PROGRAMS scripts/record_rosbag.sh scripts/rqt_deburring_weights
+        DESTINATION lib/${PROJECT_NAME})
+
+# rqt plugin editing the planner weights online.
+install(FILES plugin.xml DESTINATION share/${PROJECT_NAME})
 
 #
 # Unit tests
@@ -54,6 +67,7 @@ ament_auto_package(
   hpp
   launch
   plotjuggler
+  rviz
   precomputed_trajectories
   scripts
   urdf)

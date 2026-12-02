@@ -1,11 +1,7 @@
 ---
-# Parameters of the TIAGo Pro deburring path planner.
-# Layout from agimus_demo_07_deburring/config/metal/deburring_path_planner_params.yaml
-# (Panda); values from agimus_demo_07_fixed_tiago_pro_deburring/config/hpp_orchestrator_params.yaml
-# (TIAGo) unless stated otherwise.
 deburring_path_planner_node:
   ros__parameters:
-    # Handles of the pylone are borrowed from the Panda demo.
+    # Handles of the pylone are defined in the Panda demo.
     handles_srdf_path: $(find-pkg-share agimus_demo_07_deburring)/environment/pylone.srdf
     rate: 2.0
     tool_frame_id: gripper_right_tool_holder
@@ -13,7 +9,7 @@ deburring_path_planner_node:
     world_frame_id: base_footprint
     deburred_object_frame_id: pylone_link
     # Composed with every handle frame: tool z axis = handle x axis (into the
-    # hole). Reproduces the handle rotation of the fixed demo for hole_right_25.
+    # hole).
     hpp_handle_to_ee_rot: [-1.570796327, 0.0, -1.570796327]
     tool_offset_correction: [0.0, 0.0, 0.0]
     visualization:
@@ -21,12 +17,14 @@ deburring_path_planner_node:
       marker_size: 0.01
       marker_color: [1.0, 0.0, 0.0, 0.5]
       use_viser: $(var use_viser)
-    # Limits used by joining motions and interpolation (Panda demo value).
+      use_ocp_smoother_viser: $(var use_collision_viser)
+      ocp_smoother_viser_port: 8082
+    # Limits used by joining motions and interpolation.
     max_joint_velocity: [0.5, 0.5, 0.5, 0.5, 0.5, 0.5]
     # Has to match agimus_controller_params.yaml ocp.dt.
     ocp_dt: 0.005
     ocp_buffer_size: 100
-    # Joints of the MPC state: the LFC moving joints (config/lfc_override_params.yaml).
+    # Has to match the LFC moving joints (config/lfc_override_params.yaml).
     moving_joints:
     - arm_right_1_joint
     - arm_right_2_joint
@@ -34,9 +32,8 @@ deburring_path_planner_node:
     - arm_right_4_joint
     - arm_right_5_joint
     - arm_right_6_joint
-    # Joints locked at given values (others are locked at neutral).
-    # The spindle is axisymmetric, the tool joint arm_right_7_joint is locked at
-    # 0.0 (neutral, as in the MPC model). Left arm tucked, as in the fixed demo.
+    # Joints locked at given values, others are locked at neutral. The spindle
+    # is axisymmetric, so the tool joint is locked at 0.0 as in the MPC model.
     locked_joints:
       names:
       - arm_right_7_joint
@@ -49,7 +46,6 @@ deburring_path_planner_node:
       - arm_left_6_joint
       - arm_left_7_joint
       values: [0.0, 0.0, 0.5, -1.83, -0.47, -2.35, 0.0, -1.2, 0.0]
-    # Right arm tuck of the fixed demo (arm_right_7_joint = 0.0 is locked).
     tuck:
       right_arm: [-0.5, -1.83, 0.47, -2.35, 0.0, -1.2]
     spindle:
@@ -63,7 +59,7 @@ deburring_path_planner_node:
       # precomputed_replay_speed_scale is set at the launch file level
       hpp_generator:
         robot_srdf_path: $(find-pkg-share agimus_demo_07_tiago_pro_deburring_ported)/hpp/tiago_pro.srdf
-        deburred_object_urdf_path: $(find-pkg-share agimus_demo_07_tiago_pro_deburring_ported)/urdf/pylone.urdf
+        deburred_object_urdf_path: $(find-pkg-share agimus_demo_07_tiago_pro_deburring_ported)/urdf/pylone.urdf.xacro
         ground_urdf_path: $(find-pkg-share agimus_demo_07_tiago_pro_deburring_ported)/urdf/ground.urdf
         ground_srdf_path: $(find-pkg-share agimus_demo_07_tiago_pro_deburring_ported)/hpp/ground.srdf
         robot_name: tiago_pro
@@ -72,12 +68,12 @@ deburring_path_planner_node:
         # Handles registered in the HPP graph. ['*'] registers all of them.
         handles:
         - hole_right_25
+        - hole_right_24
         security_margin: 0.02
         approach_tool_margin: 0.01
         max_attempts: 50
         max_iterations: 5000
         shortcut_passes: 3
-        # trajectory.time_scale of the fixed demo
         slowdown_factor: 3.0
 
       # Those parameters are not related to the MPC controlling the robot directly.
@@ -94,28 +90,30 @@ deburring_path_planner_node:
         # Uses `tool_frame_id` for those costs
         - '{"class": "ResidualModelFrameTranslation", "id": 0}'
         - '{"class": "ResidualModelFrameRotation", "id": 0}'
-        # Dense matrix robot_collision_links x environment_links. Contains all
-        # pairs of the online MPC (agimus_controller_params.yaml: arm_right_{3,5,7}
-        # capsules x pylone capsules) and the environment geometries of the
-        # original Panda smoothing that exist in the TIAGo environment
-        # (pylone_sc_link_18 box, pylone capsules). Panda robot links (fer_*),
-        # pylone_link_1, pylone_sc_link_19..23, base_box_link_0 and table_link_0
-        # have no counterpart in the TIAGo models.
+        # Every robot link is checked against every environment link.
         robot_collision_links:
         - arm_right_3_link_sc_capsule_0
         - arm_right_5_link_sc_capsule_0
         - arm_right_7_link_sc_capsule_0
+        - gripper_right_pal_atc_sc_link_capsule_0
+        # TIAGo base box and torso capsule, pylone capsules and the box the
+        # pylone stands on.
         environment_links:
-        - pylone_sc_link_18
+        - tiago_base_sc_link_0
+        - tiago_torso_sc_link_capsule_0
         - pylone_sc_link_capsule_0
         - pylone_sc_link_capsule_1
         - pylone_sc_link_capsule_2
         - pylone_sc_link_capsule_3
         - pylone_sc_link_capsule_4
         - pylone_sc_link_capsule_5
+        - pylone_base_link_0
+        # Pairs added to the matrix above, "first, second": self collision.
+        extra_collision_pairs:
+        - gripper_right_pal_atc_sc_link_capsule_0, arm_right_3_link_sc_capsule_0
         collision_distance: 0.02
         joint_shrink_range: 0.95
-        n_threads: 16
+        n_threads: 4
         solver_iters: 25
         qp_iters: 25
         use_line_search: true
@@ -128,14 +126,12 @@ deburring_path_planner_node:
         terminal_w_robot_configuration: [0.1, 0.1, 0.1, 0.1, 0.1, 0.1]
         terminal_w_frame_rotation: [40000.0, 40000.0, 40000.0]
         terminal_w_frame_translation: [1000.0, 1000.0, 1000.0]
-      # `insertion` block of the fixed demo (values from the Panda grasp_generator).
       grasp_generator:
         linear_vel: 0.1
         linear_acc: 0.07
         linear_jerk: 1.0
         ik_iterations: 60
         ik_tolerance: 1.0e-5
-      # `metal_deburring` block of the fixed demo.
       metal_deburring_generator:
         positioning_time: 1.0
         positioning_force: 3.0
@@ -143,8 +139,7 @@ deburring_path_planner_node:
         deburring_force: 8.0
         force_rate_up: 5.0
         force_rate_down: 5.0
-    # Weights below are those used by the MPC controlling the robot
-    # (fixed demo values, without the nullspace cost).
+    # Weights below are those used by the MPC controlling the robot.
     weights:
       schedule:
         interpolation_time: 1.0

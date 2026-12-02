@@ -1,13 +1,3 @@
-"""HPP free-motion generator for TIAGo Pro.
-
-Reimplementation of agimus_demo_07_deburring's HPPPathGenerator on top of
-the pyhpp based `TiagoHPPPlanner` (the Panda version uses the legacy CORBA API).
-Same interface: `get_path(q0, T_final, handle_name)` returns trajectory points
-of the approach to the pregrasp of `handle_name`. Additionally exposes the
-grasp configuration found by HPP and a motion to an arbitrary configuration
-(used for tuck).
-"""
-
 import copy
 
 import numpy as np
@@ -37,6 +27,7 @@ class TiagoHPPPathGenerator(JointSpaceMotionGenerator):
         measurement_frame_id: str,
         slowdown_factor: float,
         trajectory_smoother: GenericTrajectorySmoother | None,
+        max_joint_velocity: npt.ArrayLike | None = None,
     ) -> None:
         if slowdown_factor <= 0:
             raise ValueError("slowdown_factor must be positive")
@@ -49,15 +40,21 @@ class TiagoHPPPathGenerator(JointSpaceMotionGenerator):
         self._tool_frame_id_pin_frame = robot_model.getFrameId(tool_frame_id)
         self._measurement_frame_id = measurement_frame_id
         self._slowdown_factor = slowdown_factor
+        self._max_joint_velocity = (
+            None if max_joint_velocity is None else np.asarray(max_joint_velocity)
+        )
         self._trajectory_smoother = trajectory_smoother
+        # Called with (sampled HPP path, label) once a path is smoothed, used by
+        # the debug viewer.
+        self.path_callback = None
+        self._label = ""
         self.last_pregrasp_configuration: npt.ArrayLike | None = None
         self.last_grasp_configuration: npt.ArrayLike | None = None
 
     def update_deburred_object_pose(self, T_deburred_object: pin.SE3) -> None:
+        # The OCP smoother needs no update: the object is part of the
+        # environment description it was built from.
         self._planner.update_object_pose(T_deburred_object)
-        # The environment published to the OCP smoother already contains the
-        # object at its pose (environment.urdf.xacro), so the smoother is not
-        # updated here, unlike the Panda demo.
 
     def get_path(
         self,
@@ -66,9 +63,10 @@ class TiagoHPPPathGenerator(JointSpaceMotionGenerator):
         handle_name: str,
         T_init: pin.SE3 | None = None,
     ) -> list[TrajectoryPoint]:
-        # `T_final` is not used: rotation around the tool axis is free in HPP,
-        # so the terminal pose of the smoother is FK of the pregrasp found by HPP.
+        # `T_final` is ignored: rotation around the tool axis is free in HPP, the
+        # pregrasp found by HPP is the reference.
         path, qpg, qg = self._planner.plan_to_handle(np.asarray(q0), handle_name)
+        self._label = f"approach to '{handle_name}'"
         self.last_pregrasp_configuration = qpg
         self.last_grasp_configuration = qg
         return self._path_to_points(path)
@@ -77,16 +75,18 @@ class TiagoHPPPathGenerator(JointSpaceMotionGenerator):
         self, q0: npt.ArrayLike, q_goal: npt.ArrayLike, label: str
     ) -> list[TrajectoryPoint]:
         path = self._planner.plan_to_config(np.asarray(q0), np.asarray(q_goal), label)
+        self._label = label
         self.last_pregrasp_configuration = None
         self.last_grasp_configuration = None
         return self._path_to_points(path)
 
     def _path_to_points(self, path) -> list[TrajectoryPoint]:
         trajectory = self._planner.sample_path(
-            path, self._ocp_dt, self._slowdown_factor
+            path, self._ocp_dt, self._slowdown_factor, self._max_joint_velocity
         )
         pin.framesForwardKinematics(self._robot_model, self._robot_data, trajectory[-1])
         T_final = copy.copy(self._robot_data.oMf[self._tool_frame_id_pin_frame])
+        hpp_trajectory = trajectory
         velocities = None
         if self._trajectory_smoother is not None:
             opt_trajectory, opt_velocities, _ = self._trajectory_smoother(
@@ -96,6 +96,11 @@ class TiagoHPPPathGenerator(JointSpaceMotionGenerator):
                 trajectory, velocities = opt_trajectory, opt_velocities
         if velocities is None:
             velocities = np.gradient(trajectory, axis=0) / self._ocp_dt
+        if self.path_callback is not None:
+            try:
+                self.path_callback(hpp_trajectory, self._label)
+            except Exception as e:
+                print(f"HPP path callback failed: {e}", flush=True)
 
         def _create_trajectory_point(i: int) -> TrajectoryPoint:
             q = trajectory[i, :]
@@ -107,7 +112,7 @@ class TiagoHPPPathGenerator(JointSpaceMotionGenerator):
                 robot_velocity=velocities[i, :],
                 robot_acceleration=np.zeros(self._nv),
                 robot_effort=np.zeros(self._nv),
-                # DAMSoftContactAugmentedFwdDynamics expects a force on every point.
+                # The soft contact OCP expects a force on every point.
                 forces={self._measurement_frame_id: pin.Force.Zero()},
                 end_effector_poses={
                     self._tool_frame_id_name: copy.copy(

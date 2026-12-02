@@ -1,0 +1,18 @@
+<library path="src">
+  <class name="DeburringWeights"
+         type="agimus_demo_07_tiago_pro_deburring_ported.rqt_weights.weights_plugin.DeburringWeightsPlugin"
+         base_class_type="rqt_gui_py::Plugin">
+    <description>
+      Edit the MPC weights of each trajectory stage of the deburring path
+      planner while it runs.
+    </description>
+    <qtgui>
+      <group>
+        <label>Agimus</label>
+      </group>
+      <label>Deburring Weights</label>
+      <icon type="theme">preferences-system</icon>
+      <statustip>Edit the weights of the deburring path planner online.</statustip>
+    </qtgui>
+  </class>
+</library>

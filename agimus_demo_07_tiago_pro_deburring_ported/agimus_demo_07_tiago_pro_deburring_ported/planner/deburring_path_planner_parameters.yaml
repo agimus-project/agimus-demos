@@ -1,9 +1,4 @@
 ---
-# Parameter definition of the TIAGo Pro deburring path planner.
-# Port of agimus_demo_07_deburring/planner/deburring_path_planner_parameters.yaml:
-# same layout (generators_params.*, weights.*), with the diffusion and plastic
-# deburring generators removed and TIAGo specific blocks added (HPP model,
-# locked joints, tuck, spindle).
 deburring_path_planner:
   handles_srdf_path:
     type: string
@@ -106,6 +101,17 @@ deburring_path_planner:
       description: Whether to start a Viser viewer looping the last planned HPP path.
       default_value: false
       read_only: true
+    use_ocp_smoother_viser:
+      type: bool
+      description: Whether to start a Viser viewer of the collision model and pairs
+        of the OCP smoother, showing the last planned path.
+      default_value: false
+      read_only: true
+    ocp_smoother_viser_port:
+      type: int
+      description: Port of the OCP smoother collision viewer.
+      default_value: 8082
+      read_only: true
   max_joint_velocity:
     type: double_array
     description: Maximum angular velocity [rad/s] for each moving joint, used for joining
@@ -169,7 +175,7 @@ deburring_path_planner:
         read_only: true
       deburred_object_urdf_path:
         type: string
-        description: Path to the URDF of the deburred object used by HPP.
+        description: Path to the URDF (or xacro) of the deburred object used by HPP.
         read_only: true
       ground_urdf_path:
         type: string
@@ -274,6 +280,13 @@ deburring_path_planner:
       environment_links:
         type: string_array
         description: Environment links used to generate dense collision matrix with the robot.
+        default_value: ['']
+        read_only: true
+      extra_collision_pairs:
+        type: string_array
+        description: >-
+          Collision pairs added to the dense matrix, as "first, second" geometry
+          names (e.g. self collision between two robot geometries).
         default_value: ['']
         read_only: true
       collision_distance:

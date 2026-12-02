@@ -30,4 +30,47 @@
             rpy="$(arg pylone_roll) $(arg pylone_pitch) $(arg pylone_yaw)"/>
   </joint>
 
+  <!-- Simplified collision box of the TIAGo base (tiago_base_sc_link_0), for
+       the arm and tool capsules. The base does not move and `world` is the
+       robot `base_footprint`. Same X/Y size and placement as the top
+       collision box of `base_link` (0.717 x 0.497, centred), same top height
+       (0.0762 + 0.18925 + 0.0845 / 2 = 0.3077 m), extended down to the ground. -->
+  <xacro:if value="${'$(arg with_sc)' == 'true'}">
+    <xacro:property name="tiago_base_top_z" value="${0.0762 + 0.18925 + 0.0845 / 2}"/>
+    <link name="tiago_base_sc_link">
+      <collision>
+        <origin xyz="0 0 ${tiago_base_top_z / 2}" rpy="0 0 0"/>
+        <geometry><box size="0.717 0.497 ${tiago_base_top_z}"/></geometry>
+      </collision>
+    </link>
+    <joint name="world_to_tiago_base_sc" type="fixed">
+      <parent link="world"/>
+      <child link="tiago_base_sc_link"/>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+    </joint>
+
+    <!-- Simplified capsule of the TIAGo torso (tiago_torso_sc_link_capsule_0),
+         torso_lift_joint at 0 as in HPP / the smoother / the MPC. Fitted on the
+         torso meshes, then hand-tuned (R=146.8mm, L=687.0mm). -->
+    <link name="tiago_torso_sc_link">
+      <collision>
+        <origin xyz="-0.021 0 -0.074" rpy="0 0 0"/>
+        <geometry><cylinder radius="0.1468" length="0.687"/></geometry>
+      </collision>
+      <collision>
+        <origin xyz="-0.021 0 0.2695" rpy="0 0 0"/>
+        <geometry><sphere radius="0.1468"/></geometry>
+      </collision>
+      <collision>
+        <origin xyz="-0.021 0 -0.4175" rpy="0 0 0"/>
+        <geometry><sphere radius="0.1468"/></geometry>
+      </collision>
+    </link>
+    <joint name="world_to_tiago_torso_sc" type="fixed">
+      <parent link="world"/>
+      <child link="tiago_torso_sc_link"/>
+      <origin xyz="-0.0056 0 0.6091" rpy="0 0 0"/>
+    </joint>
+  </xacro:if>
+
 </robot>

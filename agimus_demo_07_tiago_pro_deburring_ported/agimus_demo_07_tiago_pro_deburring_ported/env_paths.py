@@ -1,13 +1,7 @@
-"""Make ROS 2 workspaces importable from the HPP environment (and vice versa).
+"""Make the ROS 2 workspaces of HPP importable.
 
-Configurable version of the `sys.path` hack of agimus_demo_07_fixed_tiago_pro_deburring
-(hpp/orchestrator.py, scripts/force_sensor_filter.py), which hard-coded
-`/home/gepetto/ros2_ws` and `/home/gepetto/agimus_deps_ws`.
-
-`AGIMUS_EXTRA_WS` is a colon separated list of workspace roots. For every root,
-`<root>/install/*/lib/python3*/site-packages` is prepended to `sys.path`.
-When the variable is not set, the gepetto workspaces are used, so the behavior
-on the gepetto machine is unchanged. Set it to an empty string to disable.
+`AGIMUS_EXTRA_WS` is a colon separated list of workspace roots, defaults to the
+gepetto workspaces. Set it to an empty string to disable.
 """
 
 import glob

@@ -1,0 +1,959 @@
+Panels:
+  - Class: rviz_common/Displays
+    Help Height: 78
+    Name: Displays
+    Property Tree Widget:
+      Expanded:
+        - /Global Options1
+        - /Tool frame1/Frames1
+        - /MPC x0 frame1
+      Splitter Ratio: 0.5088235139846802
+    Tree Height: 902
+  - Class: rviz_common/Selection
+    Name: Selection
+  - Class: rviz_common/Tool Properties
+    Expanded:
+      - /2D Goal Pose1
+      - /Publish Point1
+    Name: Tool Properties
+    Splitter Ratio: 0.5886790156364441
+  - Class: rviz_common/Views
+    Expanded:
+      - /Current View1
+    Name: Views
+    Splitter Ratio: 0.5
+  - Class: rviz_common/Time
+    Experimental: false
+    Name: Time
+    SyncMode: 0
+    SyncSource: ""
+Visualization Manager:
+  Class: ""
+  Displays:
+    - Alpha: 0.5
+      Cell Size: 1
+      Class: rviz_default_plugins/Grid
+      Color: 160; 160; 164
+      Enabled: true
+      Line Style:
+        Line Width: 0.029999999329447746
+        Value: Lines
+      Name: Grid
+      Normal Cell Count: 0
+      Offset:
+        X: 0
+        Y: 0
+        Z: 0
+      Plane: XY
+      Plane Cell Count: 10
+      Reference Frame: <Fixed Frame>
+      Value: true
+    - Alpha: 1
+      Class: rviz_default_plugins/RobotModel
+      Collision Enabled: false
+      Description File: ""
+      Description Source: Topic
+      Description Topic:
+        Depth: 5
+        Durability Policy: Volatile
+        History Policy: Keep Last
+        Reliability Policy: Reliable
+        Value: /robot_description
+      Enabled: true
+      Links:
+        All Links Enabled: true
+        Expand Joint Details: false
+        Expand Link Details: false
+        Expand Tree: false
+        Link Tree Style: Links in Alphabetic Order
+        arm_left_1_link:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+          Value: true
+        arm_left_2_link:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+          Value: true
+        arm_left_3_link:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+          Value: true
+        arm_left_3_link_sc:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+          Value: true
+        arm_left_4_link:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+          Value: true
+        arm_left_5_link:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+          Value: true
+        arm_left_5_link_sc:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+          Value: true
+        arm_left_6_link:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+          Value: true
+        arm_left_7_link:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+          Value: true
+        arm_left_7_link_sc:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+          Value: true
+        arm_left_tool_link:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+        arm_right_1_link:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+          Value: true
+        arm_right_2_link:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+          Value: true
+        arm_right_3_link:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+          Value: true
+        arm_right_3_link_sc:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+          Value: true
+        arm_right_4_link:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+          Value: true
+        arm_right_5_link:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+          Value: true
+        arm_right_5_link_sc:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+          Value: true
+        arm_right_6_link:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+          Value: true
+        arm_right_7_link:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+          Value: true
+        arm_right_7_link_sc:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+          Value: true
+        arm_right_tool_link:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+        base_antenna_left_link:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+          Value: true
+        base_antenna_right_link:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+          Value: true
+        base_dock_link:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+          Value: true
+        base_footprint:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+        base_imu_link:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+        base_link:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+          Value: true
+        eye_left_link:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+        eye_right_link:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+        gripper_left_base_finger_left_link:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+          Value: true
+        gripper_left_base_finger_right_link:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+          Value: true
+        gripper_left_base_link:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+          Value: true
+        gripper_left_fingertip_left_link:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+          Value: true
+        gripper_left_fingertip_right_link:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+          Value: true
+        gripper_left_grasping_link:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+        gripper_left_inner_finger_left_link:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+          Value: true
+        gripper_left_inner_finger_right_link:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+          Value: true
+        gripper_left_outer_finger_left_link:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+          Value: true
+        gripper_left_outer_finger_right_link:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+          Value: true
+        gripper_left_screw_left_link:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+        gripper_left_screw_right_link:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+        gripper_right_pal_atc_base_link:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+          Value: true
+        gripper_right_tool_holder:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+          Value: true
+        gripper_right_tool_mount:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+          Value: true
+        head_1_link:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+          Value: true
+        head_2_link:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+          Value: true
+        head_front_camera_bottom_screw_frame:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+        head_front_camera_color_eye_frame:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+        head_front_camera_color_frame:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+        head_front_camera_color_optical_frame:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+        head_front_camera_depth_frame:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+        head_front_camera_depth_optical_frame:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+        head_front_camera_infra1_frame:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+        head_front_camera_infra1_optical_frame:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+        head_front_camera_infra2_frame:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+        head_front_camera_infra2_optical_frame:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+        head_front_camera_link:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+          Value: true
+        head_screen_link:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+          Value: true
+        sellion_link:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+        suspension_front_left_link:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+          Value: true
+        suspension_front_right_link:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+          Value: true
+        suspension_rear_left_link:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+          Value: true
+        suspension_rear_right_link:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+          Value: true
+        torso_arm_left_link:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+        torso_arm_right_link:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+        torso_base_link:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+          Value: true
+        torso_fixed_column_link:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+          Value: true
+        torso_head_link:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+          Value: true
+        torso_lift_link:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+          Value: true
+        virtual_base_laser_link:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+        wheel_front_left_link:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+          Value: true
+        wheel_front_right_link:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+          Value: true
+        wheel_rear_left_link:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+          Value: true
+        wheel_rear_right_link:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+          Value: true
+        wrist_right_ft_sensor_base_link:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+          Value: true
+        wrist_right_ft_sensor_link:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+          Value: true
+        wrist_right_ft_tool_link:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+          Value: true
+      Mass Properties:
+        Inertia: false
+        Mass: false
+      Name: Robot
+      TF Prefix: ""
+      Update Interval: 0
+      Value: true
+      Visual Enabled: true
+    - Alpha: 1
+      Class: rviz_default_plugins/RobotModel
+      Collision Enabled: false
+      Description File: ""
+      Description Source: Topic
+      Description Topic:
+        Depth: 5
+        Durability Policy: Transient Local
+        History Policy: Keep Last
+        Reliability Policy: Reliable
+        Value: /environment_description
+      Enabled: true
+      Links:
+        All Links Enabled: true
+        Expand Joint Details: false
+        Expand Link Details: false
+        Expand Tree: false
+        Link Tree Style: Links in Alphabetic Order
+        pylone_base_link:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+          Value: true
+        pylone_link:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+          Value: true
+        pylone_sc_link:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+          Value: true
+        world:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+      Mass Properties:
+        Inertia: false
+        Mass: false
+      Name: Pylone
+      TF Prefix: environment
+      Update Interval: 0
+      Value: true
+      Visual Enabled: true
+    - Class: rviz_default_plugins/TF
+      Enabled: true
+      Frame Timeout: 15
+      Frames:
+        All Enabled: false
+        arm_left_1_link:
+          Value: false
+        arm_left_2_link:
+          Value: false
+        arm_left_3_link:
+          Value: false
+        arm_left_3_link_sc:
+          Value: false
+        arm_left_4_link:
+          Value: false
+        arm_left_5_link:
+          Value: false
+        arm_left_5_link_sc:
+          Value: false
+        arm_left_6_link:
+          Value: false
+        arm_left_7_link:
+          Value: false
+        arm_left_7_link_sc:
+          Value: false
+        arm_left_tool_link:
+          Value: false
+        arm_right_1_link:
+          Value: false
+        arm_right_2_link:
+          Value: false
+        arm_right_3_link:
+          Value: false
+        arm_right_3_link_sc:
+          Value: false
+        arm_right_4_link:
+          Value: false
+        arm_right_5_link:
+          Value: false
+        arm_right_5_link_sc:
+          Value: false
+        arm_right_6_link:
+          Value: false
+        arm_right_7_link:
+          Value: false
+        arm_right_7_link_sc:
+          Value: false
+        arm_right_tool_link:
+          Value: false
+        base_antenna_left_link:
+          Value: false
+        base_antenna_right_link:
+          Value: false
+        base_dock_link:
+          Value: false
+        base_footprint:
+          Value: false
+        base_imu_link:
+          Value: false
+        base_link:
+          Value: false
+        environment/pylone_base_link:
+          Value: false
+        environment/pylone_link:
+          Value: false
+        environment/pylone_sc_link:
+          Value: false
+        environment/world:
+          Value: false
+        eye_left_link:
+          Value: false
+        eye_right_link:
+          Value: false
+        gripper_left_base_finger_left_link:
+          Value: false
+        gripper_left_base_finger_right_link:
+          Value: false
+        gripper_left_base_link:
+          Value: false
+        gripper_left_fingertip_left_link:
+          Value: false
+        gripper_left_fingertip_right_link:
+          Value: false
+        gripper_left_grasping_link:
+          Value: false
+        gripper_left_inner_finger_left_link:
+          Value: false
+        gripper_left_inner_finger_right_link:
+          Value: false
+        gripper_left_outer_finger_left_link:
+          Value: false
+        gripper_left_outer_finger_right_link:
+          Value: false
+        gripper_left_screw_left_link:
+          Value: false
+        gripper_left_screw_right_link:
+          Value: false
+        gripper_right_pal_atc_base_link:
+          Value: false
+        gripper_right_tool_holder:
+          Value: true
+        gripper_right_tool_mount:
+          Value: false
+        head_1_link:
+          Value: false
+        head_2_link:
+          Value: false
+        head_front_camera_bottom_screw_frame:
+          Value: false
+        head_front_camera_color_eye_frame:
+          Value: false
+        head_front_camera_color_frame:
+          Value: false
+        head_front_camera_color_optical_frame:
+          Value: false
+        head_front_camera_depth_frame:
+          Value: false
+        head_front_camera_depth_optical_frame:
+          Value: false
+        head_front_camera_infra1_frame:
+          Value: false
+        head_front_camera_infra1_optical_frame:
+          Value: false
+        head_front_camera_infra2_frame:
+          Value: false
+        head_front_camera_infra2_optical_frame:
+          Value: false
+        head_front_camera_link:
+          Value: false
+        head_screen_link:
+          Value: false
+        pylone_link:
+          Value: false
+        sellion_link:
+          Value: false
+        suspension_front_left_link:
+          Value: false
+        suspension_front_right_link:
+          Value: false
+        suspension_rear_left_link:
+          Value: false
+        suspension_rear_right_link:
+          Value: false
+        torso_arm_left_link:
+          Value: false
+        torso_arm_right_link:
+          Value: false
+        torso_base_link:
+          Value: false
+        torso_fixed_column_link:
+          Value: false
+        torso_head_link:
+          Value: false
+        torso_lift_link:
+          Value: false
+        virtual_base_laser_link:
+          Value: false
+        wheel_front_left_link:
+          Value: false
+        wheel_front_right_link:
+          Value: false
+        wheel_rear_left_link:
+          Value: false
+        wheel_rear_right_link:
+          Value: false
+        wrist_right_ft_sensor_base_link:
+          Value: false
+        wrist_right_ft_sensor_link:
+          Value: false
+        wrist_right_ft_tool_link:
+          Value: false
+      Marker Scale: 0.30000001192092896
+      Name: Tool frame
+      Show Arrows: false
+      Show Axes: true
+      Show Names: true
+      Tree:
+        base_footprint:
+          base_link:
+            base_antenna_left_link:
+              {}
+            base_antenna_right_link:
+              {}
+            base_dock_link:
+              {}
+            base_imu_link:
+              {}
+            suspension_front_left_link:
+              wheel_front_left_link:
+                {}
+            suspension_front_right_link:
+              wheel_front_right_link:
+                {}
+            suspension_rear_left_link:
+              wheel_rear_left_link:
+                {}
+            suspension_rear_right_link:
+              wheel_rear_right_link:
+                {}
+            torso_base_link:
+              torso_lift_link:
+                arm_left_1_link:
+                  arm_left_2_link:
+                    arm_left_3_link:
+                      arm_left_3_link_sc:
+                        {}
+                      arm_left_4_link:
+                        arm_left_5_link:
+                          arm_left_5_link_sc:
+                            {}
+                          arm_left_6_link:
+                            arm_left_7_link:
+                              arm_left_7_link_sc:
+                                {}
+                              arm_left_tool_link:
+                                gripper_left_base_link:
+                                  gripper_left_base_finger_left_link:
+                                    gripper_left_inner_finger_left_link:
+                                      gripper_left_fingertip_left_link:
+                                        {}
+                                    gripper_left_screw_left_link:
+                                      {}
+                                  gripper_left_base_finger_right_link:
+                                    gripper_left_inner_finger_right_link:
+                                      gripper_left_fingertip_right_link:
+                                        {}
+                                    gripper_left_screw_right_link:
+                                      {}
+                                  gripper_left_grasping_link:
+                                    {}
+                                  gripper_left_outer_finger_left_link:
+                                    {}
+                                  gripper_left_outer_finger_right_link:
+                                    {}
+                arm_right_1_link:
+                  arm_right_2_link:
+                    arm_right_3_link:
+                      arm_right_3_link_sc:
+                        {}
+                      arm_right_4_link:
+                        arm_right_5_link:
+                          arm_right_5_link_sc:
+                            {}
+                          arm_right_6_link:
+                            arm_right_7_link:
+                              arm_right_7_link_sc:
+                                {}
+                              arm_right_tool_link:
+                                wrist_right_ft_sensor_base_link:
+                                  wrist_right_ft_sensor_link:
+                                    wrist_right_ft_tool_link:
+                                      gripper_right_pal_atc_base_link:
+                                        gripper_right_tool_mount:
+                                          gripper_right_tool_holder:
+                                            {}
+                torso_arm_left_link:
+                  {}
+                torso_arm_right_link:
+                  {}
+                torso_head_link:
+                  head_1_link:
+                    head_2_link:
+                      head_front_camera_bottom_screw_frame:
+                        head_front_camera_link:
+                          head_front_camera_color_eye_frame:
+                            {}
+                          head_front_camera_color_frame:
+                            head_front_camera_color_optical_frame:
+                              {}
+                          head_front_camera_depth_frame:
+                            head_front_camera_depth_optical_frame:
+                              {}
+                          head_front_camera_infra1_frame:
+                            head_front_camera_infra1_optical_frame:
+                              {}
+                          head_front_camera_infra2_frame:
+                            head_front_camera_infra2_optical_frame:
+                              {}
+                      head_screen_link:
+                        {}
+                      sellion_link:
+                        eye_left_link:
+                          {}
+                        eye_right_link:
+                          {}
+            torso_fixed_column_link:
+              {}
+            virtual_base_laser_link:
+              {}
+          environment/world:
+            environment/pylone_link:
+              environment/pylone_sc_link:
+                {}
+          pylone_link:
+            {}
+      Update Interval: 0
+      Value: true
+    - Class: agimus_demos_rviz_plugins/X0Frame
+      Enabled: true
+      Frame: gripper_right_tool_holder
+      Free flyer: false
+      Length: 0.10000000149011612
+      Locked joints:
+        Joint States Topic: /joint_states
+        Value: Neutral (MPC model)
+      Model base frame: ""
+      Moving joints:
+        Moving joints node: linear_feedback_controller
+        Value: ""
+      Name: MPC x0 frame
+      Node index: 0
+      Radius: 0.004999999888241291
+      Robot Description Topic: /robot_description
+      Show reference:
+        MPC Input Topic: /mpc_input
+        Reference alpha: 0.4
+        Reference source: Auto
+        Show ghost robot:
+          Ghost alpha: 0.3
+          Value: true
+        Show reference horizon:
+          Controller node: agimus_controller_node
+          Value: true
+        Value: true
+      Show horizon:
+        Sphere alpha: 0.5
+        Sphere diameter: 0.01
+        Sphere end alpha: 0.05
+        Value: true
+      Topic:
+        Depth: 5
+        Durability Policy: Volatile
+        History Policy: Keep Last
+        Reliability Policy: Best Effort
+        Value: /mpc_debug
+      Value: true
+    - Class: rviz_default_plugins/MarkerArray
+      Enabled: true
+      Name: HPP path
+      Namespaces:
+        hpp_path: true
+      Topic:
+        Depth: 5
+        Durability Policy: Volatile
+        History Policy: Keep Last
+        Reliability Policy: Reliable
+        Value: /hpp_path
+      Value: true
+    - Alpha: 1
+      Axes Length: 0.10000000149011612
+      Axes Radius: 0.009999999776482582
+      Class: rviz_default_plugins/Pose
+      Color: 255; 25; 0
+      Enabled: false
+      Head Length: 0.029999999329447746
+      Head Radius: 0.019999999552965164
+      Name: MPC target pose
+      Shaft Length: 0.10000000149011612
+      Shaft Radius: 0.009999999776482582
+      Shape: Axes
+      Topic:
+        Depth: 5
+        Durability Policy: Volatile
+        Filter size: 10
+        History Policy: Keep Last
+        Reliability Policy: Reliable
+        Value: /target_pose
+      Value: false
+    - Accept NaN Values: false
+      Alpha: 1
+      Arrow Width: 0.30000001192092896
+      Class: rviz_default_plugins/Wrench
+      Enabled: true
+      Force Arrow Scale: 0.019999999552965164
+      Force Color: 204; 51; 51
+      History Length: 1
+      Name: Filtered wrench
+      Topic:
+        Depth: 5
+        Durability Policy: Volatile
+        Filter size: 10
+        History Policy: Keep Last
+        Reliability Policy: Reliable
+        Value: /force_sensor_filter/wrench
+      Torque Arrow Scale: 0.019999999552965164
+      Torque Color: 204; 204; 51
+      Value: true
+  Enabled: true
+  Global Options:
+    Background Color: 48; 48; 48
+    Fixed Frame: base_footprint
+    Frame Rate: 30
+  Name: root
+  Tools:
+    - Class: rviz_default_plugins/Interact
+      Hide Inactive Objects: true
+    - Class: rviz_default_plugins/MoveCamera
+    - Class: rviz_default_plugins/Select
+    - Class: rviz_default_plugins/FocusCamera
+    - Class: rviz_default_plugins/Measure
+      Line color: 128; 128; 0
+    - Class: rviz_default_plugins/SetInitialPose
+      Covariance x: 0.25
+      Covariance y: 0.25
+      Covariance yaw: 0.06853891909122467
+      Topic:
+        Depth: 5
+        Durability Policy: Volatile
+        History Policy: Keep Last
+        Reliability Policy: Reliable
+        Value: /initialpose
+    - Class: rviz_default_plugins/SetGoal
+      Topic:
+        Depth: 5
+        Durability Policy: Volatile
+        History Policy: Keep Last
+        Reliability Policy: Reliable
+        Value: /goal_pose
+    - Class: rviz_default_plugins/PublishPoint
+      Single click: true
+      Topic:
+        Depth: 5
+        Durability Policy: Volatile
+        History Policy: Keep Last
+        Reliability Policy: Reliable
+        Value: /clicked_point
+  Transformation:
+    Current:
+      Class: rviz_default_plugins/TF
+  Value: true
+  Views:
+    Current:
+      Class: rviz_default_plugins/Orbit
+      Distance: 2.2782375812530518
+      Enable Stereo Rendering:
+        Stereo Eye Separation: 0.05999999865889549
+        Stereo Focal Distance: 1
+        Swap Stereo Eyes: false
+        Value: false
+      Focal Point:
+        X: 0.6404976844787598
+        Y: -0.3426585793495178
+        Z: 0.6733800172805786
+      Focal Shape Fixed Size: true
+      Focal Shape Size: 0.05000000074505806
+      Invert Z Axis: false
+      Name: Current View
+      Near Clip Distance: 0.009999999776482582
+      Pitch: 0.40500012040138245
+      Target Frame: <Fixed Frame>
+      Value: Orbit (rviz)
+      Yaw: 3.9100191593170166
+    Saved: ~
+Window Geometry:
+  Displays:
+    collapsed: false
+  Height: 1371
+  Hide Left Dock: false
+  Hide Right Dock: false
+  QMainWindow State: 000000ff00000000fd0000000100000000000002e5000004fdfc0200000005fb000000100044006900730070006c006100790073010000003f00000414000000cc00fffffffb0000001200530065006c0065006300740069006f006e000000032d000001670000005d00fffffffb0000001e0054006f006f006c002000500072006f007000650072007400690065007300000003a1000001180000005d00fffffffb0000000a0056006900650077007300000003b500000121000000a900fffffffb0000000800540069006d00650100000459000000e30000003c00ffffff00000715000004fd00000004000000040000000800000008fc0000000100000002000000010000000a0054006f006f006c00730100000000ffffffff0000000000000000
+  Selection:
+    collapsed: false
+  Time:
+    collapsed: false
+  Tool Properties:
+    collapsed: false
+  Views:
+    collapsed: false
+  Width: 2560
+  X: 1080
+  Y: 226

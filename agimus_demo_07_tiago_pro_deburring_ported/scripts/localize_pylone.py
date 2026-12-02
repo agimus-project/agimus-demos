@@ -21,20 +21,21 @@ import xml.etree.ElementTree as ET
 import numpy as np
 import pinocchio as pin
 import rclpy
+import yaml
 from rclpy.node import Node
 from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
 from sensor_msgs.msg import JointState
 from std_msgs.msg import String
-import yaml
 
-_SCRIPTS_DIR = os.path.dirname(os.path.abspath(__file__))
-_PKG_DIR = os.path.join(_SCRIPTS_DIR, "..")
+_PKG_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
+# Handles of the pylone are defined in the Panda demo.
 try:
     from ament_index_python.packages import get_package_share_directory
 
-    # Handles of the pylone are borrowed from the Panda demo.
     PYLONE_SRDF = os.path.join(
-        get_package_share_directory("agimus_demo_07_deburring"), "environment", "pylone.srdf"
+        get_package_share_directory("agimus_demo_07_deburring"),
+        "environment",
+        "pylone.srdf",
     )
 except Exception:
     PYLONE_SRDF = os.path.join(
@@ -48,16 +49,26 @@ DEFAULT_HOLES = ["hole_right_00", "hole_right_50", "hole_right_59"]
 DEFAULT_TOOL_OFFSET = 0.016  # meters, along Z axis of gripper_right_tool_holder
 
 
-def parse_pylone_holes(srdf_path: str) -> dict:
-    tree = ET.parse(srdf_path)
+def parse_pylone_holes(srdf_path: str) -> dict[str, np.ndarray]:
     holes = {}
-    for handle in tree.getroot().findall("handle"):
-        name = handle.get("name")
-        pos_elem = handle.find("position")
-        if pos_elem is not None:
-            xyz = list(map(float, pos_elem.get("xyz").split()))
-            holes[name] = np.array(xyz)
+    for handle in ET.parse(srdf_path).getroot().findall("handle"):
+        position = handle.find("position")
+        if position is not None:
+            holes[handle.get("name")] = np.array(
+                list(map(float, position.get("xyz").split()))
+            )
     return holes
+
+
+def wait_for_message(node: Node, msg_type, topic: str, qos, timeout: float):
+    """Returns the first message received on `topic`, None after `timeout`."""
+    received = []
+    sub = node.create_subscription(msg_type, topic, received.append, qos)
+    start = time.time()
+    while not received and time.time() - start < timeout:
+        rclpy.spin_once(node, timeout_sec=0.1)
+    node.destroy_subscription(sub)
+    return received[0] if received else None
 
 
 def get_urdf(node: Node, timeout: float = 10.0) -> str:
@@ -66,42 +77,29 @@ def get_urdf(node: Node, timeout: float = 10.0) -> str:
         durability=DurabilityPolicy.TRANSIENT_LOCAL,
         reliability=ReliabilityPolicy.RELIABLE,
     )
-    result = [None]
-    sub = node.create_subscription(
-        String, "/robot_description", lambda msg: result.__setitem__(0, msg.data), qos
-    )
-    t0 = time.time()
-    while result[0] is None and time.time() - t0 < timeout:
-        rclpy.spin_once(node, timeout_sec=0.1)
-    node.destroy_subscription(sub)
-    if result[0] is None:
+    msg = wait_for_message(node, String, "/robot_description", qos, timeout)
+    if msg is None:
         raise RuntimeError(f"Timed out after {timeout}s waiting for /robot_description")
-    return result[0]
+    return msg.data
 
 
-def get_joint_state(node: Node, timeout: float = 5.0):
-    result = [None]
-    sub = node.create_subscription(
-        JointState, "/joint_states", lambda msg: result.__setitem__(0, msg), 10
-    )
-    t0 = time.time()
-    while result[0] is None and time.time() - t0 < timeout:
-        rclpy.spin_once(node, timeout_sec=0.1)
-    node.destroy_subscription(sub)
-    return result[0]
+def get_joint_state(node: Node, timeout: float = 5.0) -> JointState:
+    msg = wait_for_message(node, JointState, "/joint_states", 10, timeout)
+    if msg is None:
+        raise RuntimeError("Could not read /joint_states")
+    return msg
 
 
-def fk_ee(
-    urdf_str: str, joint_state: JointState, tool_offset: float = DEFAULT_TOOL_OFFSET
+def fk_tool_tip(
+    model: pin.Model, joint_state: JointState, tool_offset: float
 ) -> np.ndarray:
-    model = pin.buildModelFromXML(urdf_str)
+    """Position of the tool tip in the robot base frame."""
     data = model.createData()
     q = pin.neutral(model)
-    for name, pos in zip(joint_state.name, joint_state.position):
-        for jname in [name, f"tiago_pro/{name}"]:
-            if model.existJointName(jname):
-                idx = model.getJointId(jname)
-                q[model.joints[idx].idx_q] = pos
+    for name, position in zip(joint_state.name, joint_state.position):
+        for joint_name in [name, f"tiago_pro/{name}"]:
+            if model.existJointName(joint_name):
+                q[model.joints[model.getJointId(joint_name)].idx_q] = position
                 break
     pin.forwardKinematics(model, data, q)
     pin.updateFramePlacements(model, data)
@@ -112,7 +110,26 @@ def fk_ee(
     return (T_ee.translation + T_ee.rotation @ np.array([0.0, 0.0, tool_offset])).copy()
 
 
-def estimate_pose_svd(p_base: np.ndarray, p_pylone: np.ndarray):
+def measure_tool_tip(node: Node, model: pin.Model, tool_offset: float) -> np.ndarray:
+    input("      → Press Enter when ready …")
+    return fk_tool_tip(model, get_joint_state(node), tool_offset)
+
+
+def check_conditioning(
+    points: np.ndarray, label: str, min_spread: float = 0.02
+) -> None:
+    """Rejects collinear points, which leave the rotation around their line free."""
+    s = np.linalg.svd(points - points.mean(axis=0), compute_uv=False)
+    if s[1] < min_spread or s[1] / s[0] < 0.1:
+        raise ValueError(
+            f"{label} points are (nearly) collinear: singular values "
+            f"{np.round(s, 4).tolist()} m. Choose holes spanning two directions."
+        )
+
+
+def estimate_pose_svd(
+    p_base: np.ndarray, p_pylone: np.ndarray
+) -> tuple[np.ndarray, np.ndarray]:
     c_base = p_base.mean(axis=0)
     c_pylone = p_pylone.mean(axis=0)
     H = (p_base - c_base).T @ (p_pylone - c_pylone)
@@ -123,7 +140,7 @@ def estimate_pose_svd(p_base: np.ndarray, p_pylone: np.ndarray):
     return R, t
 
 
-def main():
+def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Localize pylone via manual pointing.")
     parser.add_argument(
         "--holes",
@@ -143,7 +160,22 @@ def main():
         default=DEFAULT_TOOL_OFFSET,
         help=f"Tool length along Z of {EE_LINK} (default: {DEFAULT_TOOL_OFFSET} m)",
     )
-    args = parser.parse_args()
+    parser.add_argument(
+        "--check-hole",
+        default=None,
+        help="Hole outside the fit pointed after it to validate the result.",
+    )
+    parser.add_argument(
+        "--max-distance-error",
+        type=float,
+        default=0.005,
+        help="Max mismatch [m] between measured and model hole distances.",
+    )
+    return parser.parse_args()
+
+
+def main():
+    args = parse_args()
 
     all_holes = parse_pylone_holes(PYLONE_SRDF)
     for h in args.holes:
@@ -152,12 +184,20 @@ def main():
             print(f"Available holes: {sorted(all_holes.keys())}")
             sys.exit(1)
     p_pylone = np.array([all_holes[h] for h in args.holes])
+    try:
+        check_conditioning(p_pylone, "Selected hole")
+    except ValueError as e:
+        print(f"ERROR: {e}")
+        sys.exit(1)
+    if args.check_hole is not None and args.check_hole not in all_holes:
+        print(f"ERROR: check hole '{args.check_hole}' not found in {PYLONE_SRDF}")
+        sys.exit(1)
 
     rclpy.init()
     node = rclpy.create_node("pylone_localization")
 
     print("Fetching robot URDF …")
-    urdf_str = get_urdf(node)
+    model = pin.buildModelFromXML(get_urdf(node))
 
     input(
         "\nEnable gravity compensation on the right arm via the PAL configuration panel,"
@@ -166,41 +206,52 @@ def main():
 
     p_base = np.zeros((3, 3))
     for i, hole_name in enumerate(args.holes):
-        xyz = all_holes[hole_name]
-        print(
-            f"[{i + 1}/3] Point gripper at hole '{hole_name}'  (pylone frame: {np.round(xyz, 3).tolist()})"
-        )
-        input("      → Press Enter when ready …")
-        js = get_joint_state(node)
-        if js is None:
-            raise RuntimeError("Could not read /joint_states")
-        p_base[i] = fk_ee(urdf_str, js, args.tool_offset)
+        xyz = np.round(all_holes[hole_name], 3).tolist()
+        print(f"[{i + 1}/3] Point gripper at hole '{hole_name}'  (pylone frame: {xyz})")
+        p_base[i] = measure_tool_tip(node, model, args.tool_offset)
         print(f"      Measured position: {np.round(p_base[i], 4).tolist()}\n")
+
+    # The pointed holes have to be at the same distances as in the model.
+    for i, j in ((0, 1), (0, 2), (1, 2)):
+        d_meas = np.linalg.norm(p_base[i] - p_base[j])
+        d_model = np.linalg.norm(p_pylone[i] - p_pylone[j])
+        if abs(d_meas - d_model) > args.max_distance_error:
+            raise RuntimeError(
+                f"Distance {args.holes[i]}-{args.holes[j]} measured {d_meas:.4f} m, "
+                f"model {d_model:.4f} m: wrong hole pointed or tool offset."
+            )
+    check_conditioning(p_base, "Measured")
 
     R, t = estimate_pose_svd(p_base, p_pylone)
 
     residuals = [np.linalg.norm(R @ p_pylone[i] + t - p_base[i]) for i in range(3)]
     quat = pin.Quaternion(R)
+    quat_xyzw = [quat.x, quat.y, quat.z, quat.w]
 
     print("\n=== Pylone pose in base_link frame ===")
     print(f"position (x, y, z):  {np.round(t, 4).tolist()}")
-    print(
-        f"quaternion (x,y,z,w): {[round(v, 6) for v in [quat.x, quat.y, quat.z, quat.w]]}"
-    )
+    print(f"quaternion (x,y,z,w): {[round(v, 6) for v in quat_xyzw]}")
     print(f"residuals (m):        {[round(r, 5) for r in residuals]}")
     print(f"mean residual (m):    {np.mean(residuals):.5f}")
 
-    q_list = [round(float(v), 6) for v in [quat.x, quat.y, quat.z, quat.w]]
+    if args.check_hole is not None:
+        print(f"\nPoint gripper at check hole '{args.check_hole}'")
+        p_check = measure_tool_tip(node, model, args.tool_offset)
+        err = np.linalg.norm(R @ np.asarray(all_holes[args.check_hole]) + t - p_check)
+        print(f"check hole error (m): {err:.5f}")
+        if err > args.max_distance_error:
+            print("ERROR: check hole error above tolerance, result NOT written.")
+            sys.exit(1)
+
     result = {
         "pylone_x": round(float(t[0]), 4),
         "pylone_y": round(float(t[1]), 4),
         "pylone_z": round(float(t[2]), 4),
-        "pylone_quat": q_list,
+        "pylone_quat": [round(float(v), 6) for v in quat_xyzw],
     }
     with open(args.output, "w") as f:
         yaml.dump(result, f, default_flow_style=False)
     print(f"\nResult written to {args.output}")
-
     print("Restart bringup.launch.py to publish the new pylone pose (TF, environment).")
 
     node.destroy_node()

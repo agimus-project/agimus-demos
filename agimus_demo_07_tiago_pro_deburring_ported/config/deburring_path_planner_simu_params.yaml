@@ -1,0 +1,7 @@
+---
+# Simulation override of deburring_path_planner_params.yaml.
+deburring_path_planner_node:
+  ros__parameters:
+    # References are streamed 2 s ahead of the MPC. With Gazebo on the same
+    # computer the MPC takes its inputs late and a 0.5 s lead is not enough.
+    ocp_buffer_size: 400

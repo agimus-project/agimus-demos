@@ -1,18 +1,3 @@
-"""Linear insertion / retraction of the tool for TIAGo Pro.
-
-Port of agimus_demo_07_deburring's GraspPathGenerator: the tool frame moves on
-a straight Cartesian line from `T_init` to `T_final` (translation lerp,
-rotation slerp) with a jerk-limited S-curve speed profile, starting and ending
-at rest. Differences, reused from the fixed TIAGo demo (`_sample_linear`):
-
-* the last joint is not rotated (on TIAGo the tool is a separate spindle and
-  the tool joint is locked),
-* the joint reference of every point is IK of the line pose, pulled toward
-  the joint space interpolation between `q0` and `q_end`, so the joint
-  reference stays consistent with the tool target,
-* `s_curve_profile` ends at rest also for short (~cm) moves.
-"""
-
 import numpy as np
 import numpy.typing as npt
 import pinocchio as pin
@@ -53,9 +38,8 @@ class TiagoGraspPathGenerator(GenericTrajectoryGenerator):
         self.max_line_error = 0.0
 
     def set_end_configuration(self, q_end: npt.ArrayLike | None) -> None:
-        """Joint configuration expected at `T_final` (e.g. grasp configuration
-        found by HPP). Used as the null space reference of the IK; if None, the
-        IK of `T_final` from the start configuration is used."""
+        """Joint configuration expected at `T_final`, e.g. the grasp found by
+        HPP. If None, IK of `T_final` from the start configuration is used."""
         self._q_end = None if q_end is None else np.asarray(q_end, dtype=float)
 
     def get_path(
@@ -65,44 +49,48 @@ class TiagoGraspPathGenerator(GenericTrajectoryGenerator):
         handle_name: str | None = None,
         T_init: pin.SE3 | None = None,
     ) -> list[TrajectoryPoint]:
+        """Straight line of the tool frame from `T_init` to `T_final` with an
+        S-curve speed profile, starting and ending at rest.
+
+        Each joint reference is the IK of the line pose, pulled toward the
+        joint interpolation between `q0` and the end configuration.
+        """
         q0 = np.asarray(q0, dtype=float)
         T0 = self._ik.fk(q0) if T_init is None else T_init
-        q1 = self._q_end if self._q_end is not None else self._ik.solve(T_final, q0)
+        q_end = self._q_end if self._q_end is not None else self._ik.solve(T_final, q0)
 
         dist = float(np.linalg.norm(T_final.translation - T0.translation))
-        s = s_curve_profile(
+        progress = s_curve_profile(
             dist, self._linear_vel, self._linear_acc, self._linear_jerk, self._ocp_dt
         )
 
-        q_list = [q0]
-        T_list = [T0]
+        configurations = [q0]
+        poses = [T0]
         q = q0.copy()
         self.max_line_error = 0.0
-        for si in s[1:]:
-            T = interpolate_se3(T0, T_final, float(si))
-            q = self._ik.solve(T, q, q_ref=(1.0 - si) * q0 + si * q1)
-            self.max_line_error = max(
-                self.max_line_error,
-                float(np.linalg.norm(self._ik.fk(q).translation - T.translation)),
-            )
-            q_list.append(q)
-            T_list.append(T)
-        q_arr = np.array(q_list)
+        for s in progress[1:]:
+            T = interpolate_se3(T0, T_final, float(s))
+            q = self._ik.solve(T, q, q_ref=(1.0 - s) * q0 + s * q_end)
+            line_error = float(np.linalg.norm(self._ik.fk(q).translation - T.translation))
+            self.max_line_error = max(self.max_line_error, line_error)
+            configurations.append(q)
+            poses.append(T)
+        configurations = np.array(configurations)
 
-        dq_arr = np.zeros_like(q_arr)
-        if len(q_arr) > 1:
-            dq_arr[:-1] = np.diff(q_arr, axis=0) / self._ocp_dt  # rest at the end
+        # Last velocity stays zero: the motion ends at rest.
+        velocities = np.zeros_like(configurations)
+        velocities[:-1] = np.diff(configurations, axis=0) / self._ocp_dt
 
         return [
             TrajectoryPoint(
                 id=i,
                 time_ns=0,
-                robot_configuration=q_arr[i],
-                robot_velocity=dq_arr[i],
+                robot_configuration=configurations[i],
+                robot_velocity=velocities[i],
                 robot_acceleration=np.zeros(self._nv),
                 robot_effort=np.zeros(self._nv),
                 forces={self._measurement_frame_id: pin.Force.Zero()},
-                end_effector_poses={self._tool_frame_id_name: T_list[i]},
+                end_effector_poses={self._tool_frame_id_name: poses[i]},
             )
-            for i in range(len(q_arr))
+            for i in range(len(configurations))
         ]

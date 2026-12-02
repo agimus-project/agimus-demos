@@ -1,37 +1,18 @@
-"""
-Bringup of the TIAGo Pro deburring demo with the planner ported from Panda
-(fixed base, right arm only).
-
-Based on agimus_demo_07_fixed_tiago_pro_deburring/launch/bringup.launch.py
-(same robot bringup, agimus_controller and LFC). Differences:
-
-* the HPP orchestrator shell is replaced by the `deburring_path_planner` node
-  (port of agimus_demo_07_deburring) driven by `sequencer_node`,
-* the force sensor filter is a C++ node, enabled by default,
-* the pylone pose of config/pylone_pose.yaml is also published as a TF,
-* arm_right_7_joint is removed from the LFC moving joints with a per demo
-  override (config/lfc_override*_params.yaml, loaded after the
-  agimus_demos_common LFC / JSE parameters), so the MPC and the planner
-  control 6 joints; the tool joint is held by its own position controller
-  (config/arm_right_7_joint_position_controller.yaml, spawned inactive and
-  activated with the LFC by sequencer_node),
-* on the real robot (`robot_ip` set), the JSE and LFC parameters of
-  agimus_demos_common and the override are copied to `/tmp` on this computer
-  (checked by the spawner) and over scp to `pal@<robot_ip>:/tmp` (read by the
-  controller manager), and previously loaded LFC/JSE controllers are unloaded,
-  before the controllers are spawned,
-* no mocap correction, no MPC debugger.
-
-Usage:
-    ros2 launch agimus_demo_07_tiago_pro_deburring_ported bringup.launch.py use_gazebo:=true
-    ros2 launch agimus_demo_07_tiago_pro_deburring_ported bringup.launch.py robot_ip:=<tiago ip>
-"""
-
 import math
 import os
 
 import yaml
+from agimus_demos_common.launch_utils import (
+    generate_default_tiago_pro_args,
+    generate_include_launch,
+    get_use_sim_time,
+)
 from ament_index_python.packages import get_package_share_directory
+from launch.conditions import IfCondition
+from launch_ros.actions import Node
+from launch_ros.parameter_descriptions import ParameterFile, ParameterValue
+from launch_ros.substitutions import FindPackageShare
+
 from launch import LaunchContext, LaunchDescription
 from launch.actions import (
     DeclareLaunchArgument,
@@ -41,7 +22,6 @@ from launch.actions import (
     RegisterEventHandler,
     Shutdown,
 )
-from launch.conditions import IfCondition
 from launch.event_handlers import OnProcessExit
 from launch.launch_description_entity import LaunchDescriptionEntity
 from launch.substitutions import (
@@ -51,44 +31,35 @@ from launch.substitutions import (
     PathJoinSubstitution,
     PythonExpression,
 )
-from launch_ros.actions import Node
-from launch_ros.parameter_descriptions import ParameterFile, ParameterValue
-from launch_ros.substitutions import FindPackageShare
-
-from agimus_demos_common.launch_utils import (
-    generate_default_tiago_pro_args,
-    generate_include_launch,
-    get_use_sim_time,
-)
 
 PKG = "agimus_demo_07_tiago_pro_deburring_ported"
 ROBOT_USER = "pal"
-# Names expected by tiago_pro_common.launch.py on the real robot.
-REMOTE_PARAMS = {
+LFC_CONTROLLERS = ["linear_feedback_controller", "joint_state_estimator"]
+TOOL_JOINT_CONTROLLER = "arm_right_7_joint_position_controller"
+
+# On the real robot the parameter files are read by the controller manager,
+# so they are copied to the robot. The spawner checks that they also exist
+# locally, hence the same paths are used on both computers.
+REMOTE_LFC_PARAMS = {
     "joint_state_estimator_params.yaml": "/tmp/joint_state_estimator_params.yaml",
     "linear_feedback_controller_params.yaml": "/tmp/linear_feedback_controller_params.yaml",
 }
-# Per demo override of the LFC / JSE parameters (path identical on both computers).
-OVERRIDE_REMOTE_PATH = "/tmp/agimus_demo_07_tiago_pro_deburring_ported_lfc_override_params.yaml"
-# Position controller of the tool joint (path identical on both computers).
-TOOL_JOINT_CONTROLLER = "arm_right_7_joint_position_controller"
-TOOL_JOINT_CONTROLLER_FILE = f"{TOOL_JOINT_CONTROLLER}.yaml"
-TOOL_JOINT_CONTROLLER_REMOTE_PATH = (
-    f"/tmp/agimus_demo_07_tiago_pro_deburring_ported_{TOOL_JOINT_CONTROLLER_FILE}"
-)
-LFC_CONTROLLERS = ["linear_feedback_controller", "joint_state_estimator"]
+REMOTE_LFC_OVERRIDE = f"/tmp/{PKG}_lfc_override_params.yaml"
+REMOTE_TOOL_JOINT_CONTROLLER_PARAMS = f"/tmp/{PKG}_{TOOL_JOINT_CONTROLLER}.yaml"
 
 
-def _load_pylone_pose() -> dict:
-    path = os.path.join(get_package_share_directory(PKG), "config", "pylone_pose.yaml")
-    with open(path) as f:
+def config_file(name: str) -> str:
+    return os.path.join(get_package_share_directory(PKG), "config", name)
+
+
+def load_pylone_pose() -> dict:
+    with open(config_file("pylone_pose.yaml")) as f:
         pose = yaml.safe_load(f)
     pose.setdefault("pylone_quat", [0.0, 0.0, 0.0, 1.0])
     return pose
 
 
-# Convert quaternion [qx, qy, qz, qw] -> roll/pitch/yaw for Gazebo spawn
-def _quat_to_rpy(q):
+def quat_to_rpy(q: list[float]) -> tuple[float, float, float]:
     qx, qy, qz, qw = q
     roll = math.atan2(2 * (qw * qx + qy * qz), 1 - 2 * (qx * qx + qy * qy))
     pitch = math.asin(max(-1.0, min(1.0, 2 * (qw * qy - qz * qx))))
@@ -96,11 +67,8 @@ def _quat_to_rpy(q):
     return roll, pitch, yaw
 
 
-def _chain_or_shutdown(next_actions: list):
-    """OnProcessExit callback: continue with `next_actions` on success,
-    shut the launch down otherwise."""
-
-    def _on_exit(event, _context):
+def run_next_or_shutdown(next_actions: list[LaunchDescriptionEntity]):
+    def on_exit(event, _context):
         if event.returncode == 0:
             return next_actions
         return [
@@ -108,61 +76,54 @@ def _chain_or_shutdown(next_actions: list):
             Shutdown(reason=f"Remote setup step '{event.action.name}' failed."),
         ]
 
-    return _on_exit
+    return on_exit
 
 
 def generate_remote_setup(
     robot_ip: str, on_done: list[LaunchDescriptionEntity]
 ) -> list[LaunchDescriptionEntity]:
-    """Copy the JSE / LFC parameters to the robot before spawning controllers.
-
-    Same chained-commands logic as franka_remote_hardware.launch.py (Panda
-    auxiliary computer): every command starts when the previous one exited
-    successfully. Assumes ssh keys are exchanged with `pal@<robot_ip>`.
+    """Copies the LFC and tool joint controller parameters to the robot, then
+    starts `on_done`. Every step starts once the previous one succeeded.
+    Assumes ssh keys are exchanged with `pal@<robot_ip>`.
     """
     remote = f"{ROBOT_USER}@{robot_ip}"
-    # Real robot parameters of the LFC / JSE are kept in agimus_demos_common.
-    config_dir = os.path.join(
+    common_config_dir = os.path.join(
         get_package_share_directory("agimus_demos_common"), "config", "tiago_pro"
     )
     files = {
-        os.path.join(config_dir, name): path for name, path in REMOTE_PARAMS.items()
+        os.path.join(common_config_dir, name): dst
+        for name, dst in REMOTE_LFC_PARAMS.items()
     }
-    pkg_config = os.path.join(get_package_share_directory(PKG), "config")
-    files[os.path.join(pkg_config, "lfc_override_params.yaml")] = OVERRIDE_REMOTE_PATH
-    files[os.path.join(pkg_config, TOOL_JOINT_CONTROLLER_FILE)] = (
-        TOOL_JOINT_CONTROLLER_REMOTE_PATH
+    files[config_file("lfc_override_params.yaml")] = REMOTE_LFC_OVERRIDE
+    files[config_file(f"{TOOL_JOINT_CONTROLLER}.yaml")] = (
+        REMOTE_TOOL_JOINT_CONTROLLER_PARAMS
     )
+
     commands = [
-        # Check if host is available
         ("tiago-ping", f"ping -c1 -W2 {robot_ip}"),
-        # Check if ssh keys were exchanged
-        ("tiago-ssh-check-keys", f"ssh -o BatchMode=yes -o ConnectTimeout=5 {remote} exit"),
-        # The spawner checks that the parameter files exist on this computer
+        (
+            "tiago-ssh-check-keys",
+            f"ssh -o BatchMode=yes -o ConnectTimeout=5 {remote} exit",
+        ),
         (
             "tiago-local-copy-params",
             " && ".join(f"cp {src} {dst}" for src, dst in files.items()),
         ),
     ]
     for src, dst in files.items():
-        commands.append(
-            (
-                f"tiago-scp-{os.path.splitext(os.path.basename(src))[0].replace('_params', '')}",
-                f"scp -q {src} {remote}:{dst}",
-            )
-        )
-    # Controllers loaded by a previous run keep their old parameters: unload
-    # them so the spawners load the new files. Ignore failures (not loaded).
+        file_name = os.path.splitext(os.path.basename(src))[0].replace("_params", "")
+        commands.append((f"tiago-scp-{file_name}", f"scp -q {src} {remote}:{dst}"))
+
+    # Controllers loaded by a previous run keep their old parameters. Unload
+    # them so that the spawners load the new files. Failures mean they were
+    # not loaded and are ignored.
     controllers = LFC_CONTROLLERS + [TOOL_JOINT_CONTROLLER]
+    unload = [f"ros2 control switch_controllers --deactivate {' '.join(controllers)}"]
+    unload += [f"ros2 control unload_controller {c}" for c in controllers]
     commands.append(
         (
             "tiago-unload-controllers",
-            f"ros2 control switch_controllers --deactivate {' '.join(controllers)} "
-            ">/dev/null 2>&1; "
-            + "; ".join(
-                f"ros2 control unload_controller {c} >/dev/null 2>&1" for c in controllers
-            )
-            + "; true",
+            "; ".join(f"{cmd} >/dev/null 2>&1" for cmd in unload) + "; true",
         )
     )
 
@@ -177,29 +138,52 @@ def generate_remote_setup(
         )
         for name, cmd in commands
     ]
-    events = [
+    next_actions = [[process] for process in processes[1:]] + [on_done]
+    return [processes[0]] + [
         RegisterEventHandler(
             OnProcessExit(
-                target_action=processes[i],
-                on_exit=_chain_or_shutdown(
-                    [processes[i + 1]] if i + 1 < len(processes) else on_done
-                ),
+                target_action=process,
+                on_exit=run_next_or_shutdown(actions),
             )
         )
-        for i in range(len(processes))
+        for process, actions in zip(processes, next_actions)
     ]
-    return [processes[0]] + events
 
 
-def launch_setup(context: LaunchContext, *args, **kwargs) -> list[LaunchDescriptionEntity]:
-    pp = _load_pylone_pose()
-    px, py, pz = pp["pylone_x"], pp["pylone_y"], pp["pylone_z"]
-    roll, pitch, yaw = _quat_to_rpy(pp["pylone_quat"])
-
+def launch_setup(
+    context: LaunchContext, *args, **kwargs
+) -> list[LaunchDescriptionEntity]:
     robot_ip = LaunchConfiguration("robot_ip").perform(context)
     use_gazebo = LaunchConfiguration("use_gazebo").perform(context).lower() == "true"
-    smooth_with_ocp = LaunchConfiguration("smooth_with_ocp").perform(context).lower() == "true"
+    smooth_with_ocp = (
+        LaunchConfiguration("smooth_with_ocp").perform(context).lower() == "true"
+    )
     use_force_feedback = LaunchConfiguration("use_force_feedback")
+    precomputed_replay_speed_scale = LaunchConfiguration(
+        "precomputed_replay_speed_scale"
+    )
+
+    pylone_pose = load_pylone_pose()
+    px, py, pz = (
+        pylone_pose["pylone_x"],
+        pylone_pose["pylone_y"],
+        pylone_pose["pylone_z"],
+    )
+    qx, qy, qz, qw = pylone_pose["pylone_quat"]
+    roll, pitch, yaw = quat_to_rpy(pylone_pose["pylone_quat"])
+
+    # Only the real robot has joint_torque_state_broadcaster (with the
+    # absolute_position interface).
+    joint_states_remap = (
+        [
+            (
+                "/joint_torque_state_broadcaster/dynamic_joint_states",
+                "/dynamic_joint_states",
+            )
+        ]
+        if use_gazebo
+        else []
+    )
 
     plotjuggler_config_path = PathJoinSubstitution(
         [FindPackageShare(PKG), "plotjuggler", "plotjuggler_view.xml"]
@@ -211,21 +195,18 @@ def launch_setup(context: LaunchContext, *args, **kwargs) -> list[LaunchDescript
             "tuck_arm": "False",
             "end_effector_right": "pal-atc",
             "end_effector_left": "pal-pro-gripper",
+            "ft_sensor_right": "ati",
             "plotjuggler_config_path": plotjuggler_config_path,
-            # arm_right_7_joint is not controlled by the LFC (locked tool joint).
+            # Removes arm_right_7_joint from the joints controlled by the LFC.
             "lfc_override_params_file": (
-                os.path.join(
-                    get_package_share_directory(PKG), "config", "lfc_override_simu_params.yaml"
-                )
+                config_file("lfc_override_simu_params.yaml")
                 if use_gazebo
-                else OVERRIDE_REMOTE_PATH
+                else REMOTE_LFC_OVERRIDE
             ),
         },
     )
 
-    # Tool joint position controller, loaded inactive (the spawner waits for
-    # the controller manager). On the real robot the parameter file is read by
-    # the controller manager, so it is copied to the robot first.
+    # Holds the tool joint. Activated by the sequencer together with the LFC.
     tool_joint_controller_spawner = Node(
         package="controller_manager",
         executable="spawner",
@@ -234,11 +215,9 @@ def launch_setup(context: LaunchContext, *args, **kwargs) -> list[LaunchDescript
             "--inactive",
             "--param-file",
             (
-                os.path.join(
-                    get_package_share_directory(PKG), "config", TOOL_JOINT_CONTROLLER_FILE
-                )
+                config_file(f"{TOOL_JOINT_CONTROLLER}_simu.yaml")
                 if use_gazebo
-                else TOOL_JOINT_CONTROLLER_REMOTE_PATH
+                else REMOTE_TOOL_JOINT_CONTROLLER_PARAMS
             ),
             "--controller-manager-timeout",
             "10000000",
@@ -246,13 +225,9 @@ def launch_setup(context: LaunchContext, *args, **kwargs) -> list[LaunchDescript
         output="screen",
     )
 
+    robot_bringup = [tiago_robot_launch, tool_joint_controller_spawner]
     if robot_ip != "" and not use_gazebo:
-        robot_bringup = generate_remote_setup(
-            robot_ip, [tiago_robot_launch, tool_joint_controller_spawner]
-        )
-    else:
-        robot_bringup = [tiago_robot_launch, tool_joint_controller_spawner]
-
+        robot_bringup = generate_remote_setup(robot_ip, robot_bringup)
 
     wait_for_non_zero_joints_node = Node(
         package="agimus_demos_common",
@@ -261,66 +236,110 @@ def launch_setup(context: LaunchContext, *args, **kwargs) -> list[LaunchDescript
         output="screen",
     )
 
+    environment_description = ParameterValue(
+        Command(
+            [
+                FindExecutable(name="xacro"),
+                " ",
+                PathJoinSubstitution(
+                    [FindPackageShare(PKG), "urdf", "environment.urdf.xacro"]
+                ),
+                " with_sc:=true",
+                f" pylone_x:={px}",
+                f" pylone_y:={py}",
+                f" pylone_z:={pz}",
+                f" pylone_roll:={roll}",
+                f" pylone_pitch:={pitch}",
+                f" pylone_yaw:={yaw}",
+            ]
+        ),
+        value_type=str,
+    )
+    # The `environment/` TF prefix is used by RViz to display the pylone.
     environment_publisher_node = Node(
-        package="agimus_demos_common",
-        executable="string_publisher",
+        package="robot_state_publisher",
+        executable="robot_state_publisher",
         name="environment_publisher",
         parameters=[
+            get_use_sim_time(),
             {
-                "topic_name": "environment_description",
-                "string_value": ParameterValue(
-                    Command(
-                        [
-                            FindExecutable(name="xacro"),
-                            " ",
-                            PathJoinSubstitution(
-                                [FindPackageShare(PKG), "urdf", "environment.urdf.xacro"]
-                            ),
-                            " with_sc:=true",
-                            f" pylone_x:={px}",
-                            f" pylone_y:={py}",
-                            f" pylone_z:={pz}",
-                            f" pylone_roll:={roll}",
-                            f" pylone_pitch:={pitch}",
-                            f" pylone_yaw:={yaw}",
-                        ]
-                    ),
-                    value_type=str,
-                ),
-            }
+                "robot_description": environment_description,
+                "frame_prefix": "environment/",
+            },
         ],
+        remappings=[("robot_description", "environment_description")],
+        output="screen",
+    )
+    environment_tf_node = Node(
+        package="tf2_ros",
+        executable="static_transform_publisher",
+        name="environment_world_publisher",
+        arguments=[
+            "--frame-id",
+            "base_footprint",
+            "--child-frame-id",
+            "environment/world",
+        ],
+        output="screen",
     )
 
-    # Pylone pose as a TF, read by the planner (Panda demo logic).
-    qx, qy, qz, qw = pp["pylone_quat"]
     pylone_tf_node = Node(
         package="tf2_ros",
         executable="static_transform_publisher",
         name="pylone_pose_publisher",
         arguments=[
-            "--x", str(px), "--y", str(py), "--z", str(pz),
-            "--qx", str(qx), "--qy", str(qy), "--qz", str(qz), "--qw", str(qw),
-            "--frame-id", "base_footprint",
-            "--child-frame-id", "pylone_link",
+            "--x",
+            str(px),
+            "--y",
+            str(py),
+            "--z",
+            str(pz),
+            "--qx",
+            str(qx),
+            "--qy",
+            str(qy),
+            "--qz",
+            str(qz),
+            "--qw",
+            str(qw),
+            "--frame-id",
+            "base_footprint",
+            "--child-frame-id",
+            "pylone_link",
         ],
         output="screen",
     )
+
+    def simu_params(name: str) -> list[str]:
+        """Simulation override of `<name>_params.yaml`, loaded after it."""
+        return [config_file(f"{name}_simu_params.yaml")] if use_gazebo else []
 
     agimus_controller_node = Node(
         package="agimus_controller_ros",
         executable="agimus_controller_node",
         parameters=[
             get_use_sim_time(),
-            PathJoinSubstitution(
-                [FindPackageShare(PKG), "config", "agimus_controller_params.yaml"]
-            ),
+            config_file("agimus_controller_params.yaml"),
+            *simu_params("agimus_controller"),
+            # Collision window of the controller (port 8081), the planner opens
+            # the one of the OCP smoother (8082).
+            {
+                "collision_viser.enabled": ParameterValue(
+                    LaunchConfiguration("use_collision_viser"), value_type=bool
+                ),
+                "collision_viser.port": 8081,
+            },
         ],
         remappings=[
             ("robot_description_semantic", "robot_srdf_description"),
             (
                 "sensor",
                 PythonExpression(
-                    ["'sensor_with_force' if '", use_force_feedback, "' == 'true' else 'sensor'"]
+                    [
+                        "'sensor_with_force' if '",
+                        use_force_feedback,
+                        "' == 'true' else 'sensor'",
+                    ]
                 ),
             ),
         ],
@@ -333,12 +352,11 @@ def launch_setup(context: LaunchContext, *args, **kwargs) -> list[LaunchDescript
         name="force_sensor_filter",
         parameters=[
             get_use_sim_time(),
-            PathJoinSubstitution(
-                [FindPackageShare(PKG), "config", "force_sensor_filter_params.yaml"]
-            ),
+            config_file("force_sensor_filter_params.yaml"),
+            *simu_params("force_sensor_filter"),
         ],
+        remappings=joint_states_remap,
         output="screen",
-        condition=IfCondition(use_force_feedback),
     )
 
     deburring_path_planner = Node(
@@ -349,42 +367,59 @@ def launch_setup(context: LaunchContext, *args, **kwargs) -> list[LaunchDescript
         parameters=[
             get_use_sim_time(),
             ParameterFile(
-                param_file=PathJoinSubstitution(
-                    [FindPackageShare(PKG), "config", "deburring_path_planner_params.yaml"]
-                ),
+                param_file=config_file("deburring_path_planner_params.yaml"),
                 allow_substs=True,
             ),
+            # Given as a file: its node keyed entries override the file above,
+            # a dict would only be a wildcard entry.
+            *simu_params("deburring_path_planner"),
             {
-                "generators_params.trajectory_smoother": "ocp" if smooth_with_ocp else "none",
+                "generators_params.trajectory_smoother": (
+                    "ocp" if smooth_with_ocp else "none"
+                ),
                 "generators_params.precomputed_replay_speed_scale": ParameterValue(
-                    LaunchConfiguration("precomputed_replay_speed_scale"), value_type=float
+                    precomputed_replay_speed_scale, value_type=float
                 ),
             },
         ],
+        # TIAGo publishes single robot and environment descriptions, both
+        # with collision capsules.
         remappings=[
-            # TIAGo publishes a single robot description (with the _sc capsules)
-            # and a single environment description (with_sc:=true).
             ("/robot_description_with_collision", "/robot_description"),
             ("/environment_description_with_collision", "/environment_description"),
             ("/environment_description_without_collision", "/environment_description"),
-        ],
+        ]
+        + joint_states_remap,
     )
 
     spawn_pylone_node = Node(
         package="ros_gz_sim",
         executable="create",
         arguments=[
-            "-name", "pylone",
+            "-name",
+            "pylone",
             "-string",
             Command(
                 [
                     FindExecutable(name="xacro"),
                     " ",
-                    PathJoinSubstitution([FindPackageShare(PKG), "urdf", "pylone.urdf.xacro"]),
+                    PathJoinSubstitution(
+                        [FindPackageShare(PKG), "urdf", "pylone.urdf.xacro"]
+                    ),
                 ]
             ),
-            "-x", str(px), "-y", str(py), "-z", str(pz),
-            "-R", str(roll), "-P", str(pitch), "-Y", str(yaw),
+            "-x",
+            str(px),
+            "-y",
+            str(py),
+            "-z",
+            str(pz),
+            "-R",
+            str(roll),
+            "-P",
+            str(pitch),
+            "-Y",
+            str(yaw),
         ],
         output="screen",
         condition=IfCondition(LaunchConfiguration("use_gazebo")),
@@ -394,12 +429,13 @@ def launch_setup(context: LaunchContext, *args, **kwargs) -> list[LaunchDescript
         spawn_pylone_node,
         wait_for_non_zero_joints_node,
         environment_publisher_node,
+        environment_tf_node,
         pylone_tf_node,
         force_sensor_filter_node,
         RegisterEventHandler(
             event_handler=OnProcessExit(
                 target_action=wait_for_non_zero_joints_node,
-                # Only on success: do not start the MPC while shutting down.
+                # Do not start the MPC if the launch is shutting down.
                 on_exit=lambda event, _context: (
                     [agimus_controller_node, deburring_path_planner]
                     if event.returncode == 0
@@ -411,42 +447,58 @@ def launch_setup(context: LaunchContext, *args, **kwargs) -> list[LaunchDescript
 
 
 def generate_launch_description():
+    declared_arguments = [
+        DeclareLaunchArgument(
+            "use_force_feedback",
+            default_value="true",
+            description="Whether to feed the MPC with the filtered force "
+            "measurement (sensor_with_force) instead of the raw robot state.",
+            choices=["true", "false"],
+        ),
+        # Has to be declared before generate_default_tiago_pro_args(), the
+        # first declaration sets the default value.
+        DeclareLaunchArgument(
+            "rviz_config_path",
+            default_value=PathJoinSubstitution(
+                [FindPackageShare(PKG), "rviz", "tiago_pro_deburring.rviz"]
+            ),
+            description="Path to RViz configuration file",
+        ),
+        DeclareLaunchArgument(
+            "smooth_with_ocp",
+            default_value="false",
+            description="Whether to optimize HPP trajectories with an OCP.",
+            choices=["true", "false"],
+        ),
+        DeclareLaunchArgument(
+            "use_viser",
+            default_value="false",
+            description="Whether to display the last planned HPP path in Viser.",
+            choices=["true", "false"],
+        ),
+        DeclareLaunchArgument(
+            "use_collision_viser",
+            default_value="false",
+            description="Whether to open the Viser windows of the collision models "
+            "and pairs of agimus_controller (port 8081, measured state) and of the "
+            "OCP smoother of the planner (port 8082, last planned path).",
+            choices=["true", "false"],
+        ),
+        DeclareLaunchArgument(
+            "use_precomputed_trajectories",
+            default_value="false",
+            description="Whether to use paths that were previously precomputed.",
+            choices=["true", "false"],
+        ),
+        DeclareLaunchArgument(
+            "precomputed_replay_speed_scale",
+            default_value="1.0",
+            description="Replay speed scale for precomputed trajectories. >1.0 is faster.",
+        ),
+    ]
+
     return LaunchDescription(
-        [
-            DeclareLaunchArgument(
-                "use_force_feedback",
-                default_value="true",
-                choices=["true", "false"],
-                description=(
-                    "Launch the force sensor filter (right arm F/T sensor -> world "
-                    "aligned wrench + contact detection) and remap "
-                    "agimus_controller_node's 'sensor' input to 'sensor_with_force'."
-                ),
-            ),
-            DeclareLaunchArgument(
-                "smooth_with_ocp",
-                default_value="false",
-                choices=["true", "false"],
-                description="Whether to optimize HPP trajectories with an OCP.",
-            ),
-            DeclareLaunchArgument(
-                "use_viser",
-                default_value="false",
-                choices=["true", "false"],
-                description="Start a Viser viewer looping the last planned HPP path.",
-            ),
-            DeclareLaunchArgument(
-                "use_precomputed_trajectories",
-                default_value="false",
-                description="Whether to use paths that were previously precomputed.",
-                choices=["true", "false"],
-            ),
-            DeclareLaunchArgument(
-                "precomputed_replay_speed_scale",
-                default_value="1.0",
-                description="Replay speed scale for precomputed trajectories. >1.0 is faster.",
-            ),
-        ]
+        declared_arguments
         + generate_default_tiago_pro_args()
         + [OpaqueFunction(function=launch_setup)]
     )

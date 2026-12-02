@@ -1,19 +1,3 @@
-"""Metal deburring force profile for TIAGo Pro.
-
-Port of agimus_demo_07_deburring's MetalDeburringPathGenerator. On TIAGo the
-tool is a separate spindle (commanded on its own topic by the planner node),
-so the arm stays stationary at the grasp configuration and only the force
-reference changes (as in the fixed TIAGo demo `_append_metal_deburring`):
-
-    positioning : 0 -> positioning_force over positioning_time
-    deburring   : positioning_force -> deburring_force at force_rate_up, hold,
-                  -> positioning_force at force_rate_down, within deburring_time
-    unload      : positioning_force -> 0 at force_rate_down
-
-The force reference is expressed in the world frame as in the Panda demo:
-a push of `f` along the tool axis is `R_final * [0, 0, -f]`.
-"""
-
 from math import ceil
 
 import numpy as np
@@ -51,16 +35,16 @@ class TiagoMetalDeburringPathGenerator(GenericTrajectoryGenerator):
         self._force_rate_down = force_rate_down
         self._tool_frame_id_name = tool_frame_id
         self._measurement_frame_id = measurement_frame_id
-        # Raise at construction if ramps do not fit in their segments.
+        # Fail early if the force ramps do not fit in their segments.
         self.compute_force_profile()
 
     def _force_ramp(self, f_start, f_target, f_end, n_steps) -> np.ndarray:
-        """MetalDeburringPathGenerator._compute_force_ramp(): ramp f_start ->
-        f_target at force_rate_up, hold, ramp toward f_end at force_rate_down,
-        in exactly n_steps samples."""
+        """Ramp from `f_start` to `f_target` at `force_rate_up`, hold, then ramp
+        toward `f_end` at `force_rate_down`, in exactly `n_steps` samples."""
         dt = self._ocp_dt
-        n_up = ceil((f_target - f_start) / self._force_rate_up / dt)
-        n_down = abs(ceil((f_end - f_target) / self._force_rate_down / dt))
+        # ceil of magnitudes, so that no step exceeds the requested rate.
+        n_up = ceil(abs(f_target - f_start) / self._force_rate_up / dt)
+        n_down = ceil(abs(f_end - f_target) / self._force_rate_down / dt)
         n_hold = n_steps - (n_up + n_down)
         if n_hold < 0:
             raise ValueError(
@@ -68,12 +52,20 @@ class TiagoMetalDeburringPathGenerator(GenericTrajectoryGenerator):
                 f"{n_steps * dt:.2f}s segment). Increase the rate of change of force "
                 "or lengthen positioning_time / deburring_time."
             )
-        up = f_start + self._force_rate_up * np.arange(n_up) * dt
+        # Each ramp stops one step before its end value, which is the next sample.
+        up = f_start + (f_target - f_start) * np.arange(n_up) / max(n_up, 1)
         hold = np.full(n_hold, float(f_target))
-        down = f_target - self._force_rate_down * np.arange(n_down) * dt
+        down = f_target + (f_end - f_target) * np.arange(n_down) / max(n_down, 1)
         return np.concatenate([up, hold, down])
 
     def compute_force_profile(self) -> np.ndarray:
+        """Force magnitude [N] along the tool axis, one sample per `ocp_dt`.
+
+        positioning: 0 -> positioning_force over positioning_time
+        deburring:   positioning_force -> deburring_force -> positioning_force
+                     over deburring_time
+        unload:      positioning_force -> 0 at force_rate_down
+        """
         dt = self._ocp_dt
         f_pos, f_deb = self._positioning_force, self._deburring_force
         n_pos = ceil(self._positioning_time / dt)
@@ -83,7 +75,7 @@ class TiagoMetalDeburringPathGenerator(GenericTrajectoryGenerator):
             [
                 self._force_ramp(0.0, f_pos, f_pos, n_pos),
                 self._force_ramp(f_pos, f_deb, f_pos, n_deb),
-                f_pos - self._force_rate_down * np.arange(n_unload) * dt,
+                f_pos * (1.0 - np.arange(n_unload) / max(n_unload, 1)),
                 [0.0],
             ]
         )
@@ -95,9 +87,12 @@ class TiagoMetalDeburringPathGenerator(GenericTrajectoryGenerator):
         handle_name: str | None = None,
         T_init: pin.SE3 | None = None,
     ) -> list[TrajectoryPoint]:
+        """Robot held at `q0` while the tool pushes along its z axis.
+
+        The force reference is world aligned (LOCAL_WORLD_ALIGNED in the OCP),
+        so the push is only rotated by the tool orientation.
+        """
         q0 = np.asarray(q0, dtype=float)
-        # World aligned force: rotate only, the force is applied at the contact
-        # point of the measurement frame (LOCAL_WORLD_ALIGNED in the OCP).
         R_final = pin.SE3(T_final.rotation, np.zeros(3))
 
         def _point(i: int, force: float) -> TrajectoryPoint:

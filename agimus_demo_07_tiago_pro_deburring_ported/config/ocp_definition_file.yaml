@@ -94,44 +94,8 @@ terminal_model:
           class: ResidualModelFrameRotationStatic
           frame_id: gripper_right_tool_holder
     constraints:
-      # arm_right_3_link_sc vs pylone capsules
-    - name: collision_arm3_pyl0
-      active: false
-      constraint:
-        class: ConstraintModelResidual
-        lower: 0.001
-        upper: inf
-        residual:
-          class: ResidualDistanceCollision
-          collision_pair: [arm_right_3_link_sc_capsule_0, pylone_sc_link_capsule_0]
-    - name: collision_arm3_pyl1
-      active: false
-      constraint:
-        class: ConstraintModelResidual
-        lower: 0.001
-        upper: inf
-        residual:
-          class: ResidualDistanceCollision
-          collision_pair: [arm_right_3_link_sc_capsule_0, pylone_sc_link_capsule_1]
-    - name: collision_arm3_pyl2
-      active: false
-      constraint:
-        class: ConstraintModelResidual
-        lower: 0.001
-        upper: inf
-        residual:
-          class: ResidualDistanceCollision
-          collision_pair: [arm_right_3_link_sc_capsule_0, pylone_sc_link_capsule_2]
-    - name: collision_arm3_pyl3
-      active: false
-      constraint:
-        class: ConstraintModelResidual
-        lower: 0.001
-        upper: inf
-        residual:
-          class: ResidualDistanceCollision
-          collision_pair: [arm_right_3_link_sc_capsule_0, pylone_sc_link_capsule_3]
-    - name: collision_arm3_pyl4
+      # arm_right_3_link_sc_capsule_0 vs environment
+    - name: collision_arm3_cap4
       active: false
       constraint:
         class: ConstraintModelResidual
@@ -140,7 +104,7 @@ terminal_model:
         residual:
           class: ResidualDistanceCollision
           collision_pair: [arm_right_3_link_sc_capsule_0, pylone_sc_link_capsule_4]
-    - name: collision_arm3_pyl5
+    - name: collision_arm3_cap5
       active: false
       constraint:
         class: ConstraintModelResidual
@@ -149,8 +113,8 @@ terminal_model:
         residual:
           class: ResidualDistanceCollision
           collision_pair: [arm_right_3_link_sc_capsule_0, pylone_sc_link_capsule_5]
-      # arm_right_5_link_sc vs pylone capsules
-    - name: collision_arm5_pyl0
+      # arm_right_5_link_sc_capsule_0 vs environment
+    - name: collision_arm5_cap0
       active: false
       constraint:
         class: ConstraintModelResidual
@@ -159,7 +123,7 @@ terminal_model:
         residual:
           class: ResidualDistanceCollision
           collision_pair: [arm_right_5_link_sc_capsule_0, pylone_sc_link_capsule_0]
-    - name: collision_arm5_pyl1
+    - name: collision_arm5_cap1
       active: false
       constraint:
         class: ConstraintModelResidual
@@ -168,7 +132,7 @@ terminal_model:
         residual:
           class: ResidualDistanceCollision
           collision_pair: [arm_right_5_link_sc_capsule_0, pylone_sc_link_capsule_1]
-    - name: collision_arm5_pyl2
+    - name: collision_arm5_cap2
       active: false
       constraint:
         class: ConstraintModelResidual
@@ -177,7 +141,7 @@ terminal_model:
         residual:
           class: ResidualDistanceCollision
           collision_pair: [arm_right_5_link_sc_capsule_0, pylone_sc_link_capsule_2]
-    - name: collision_arm5_pyl3
+    - name: collision_arm5_cap3
       active: false
       constraint:
         class: ConstraintModelResidual
@@ -186,7 +150,7 @@ terminal_model:
         residual:
           class: ResidualDistanceCollision
           collision_pair: [arm_right_5_link_sc_capsule_0, pylone_sc_link_capsule_3]
-    - name: collision_arm5_pyl4
+    - name: collision_arm5_cap4
       active: false
       constraint:
         class: ConstraintModelResidual
@@ -195,7 +159,7 @@ terminal_model:
         residual:
           class: ResidualDistanceCollision
           collision_pair: [arm_right_5_link_sc_capsule_0, pylone_sc_link_capsule_4]
-    - name: collision_arm5_pyl5
+    - name: collision_arm5_cap5
       active: false
       constraint:
         class: ConstraintModelResidual
@@ -204,8 +168,8 @@ terminal_model:
         residual:
           class: ResidualDistanceCollision
           collision_pair: [arm_right_5_link_sc_capsule_0, pylone_sc_link_capsule_5]
-      # arm_right_7_link_sc vs pylone capsules
-    - name: collision_arm7_pyl0
+      # arm_right_7_link_sc_capsule_0 vs environment
+    - name: collision_arm7_cap0
       active: false
       constraint:
         class: ConstraintModelResidual
@@ -214,7 +178,7 @@ terminal_model:
         residual:
           class: ResidualDistanceCollision
           collision_pair: [arm_right_7_link_sc_capsule_0, pylone_sc_link_capsule_0]
-    - name: collision_arm7_pyl1
+    - name: collision_arm7_cap1
       active: false
       constraint:
         class: ConstraintModelResidual
@@ -223,7 +187,7 @@ terminal_model:
         residual:
           class: ResidualDistanceCollision
           collision_pair: [arm_right_7_link_sc_capsule_0, pylone_sc_link_capsule_1]
-    - name: collision_arm7_pyl2
+    - name: collision_arm7_cap2
       active: false
       constraint:
         class: ConstraintModelResidual
@@ -232,7 +196,7 @@ terminal_model:
         residual:
           class: ResidualDistanceCollision
           collision_pair: [arm_right_7_link_sc_capsule_0, pylone_sc_link_capsule_2]
-    - name: collision_arm7_pyl3
+    - name: collision_arm7_cap3
       active: false
       constraint:
         class: ConstraintModelResidual
@@ -241,7 +205,7 @@ terminal_model:
         residual:
           class: ResidualDistanceCollision
           collision_pair: [arm_right_7_link_sc_capsule_0, pylone_sc_link_capsule_3]
-    - name: collision_arm7_pyl4
+    - name: collision_arm7_cap4
       active: false
       constraint:
         class: ConstraintModelResidual
@@ -250,7 +214,7 @@ terminal_model:
         residual:
           class: ResidualDistanceCollision
           collision_pair: [arm_right_7_link_sc_capsule_0, pylone_sc_link_capsule_4]
-    - name: collision_arm7_pyl5
+    - name: collision_arm7_cap5
       active: false
       constraint:
         class: ConstraintModelResidual
@@ -259,3 +223,58 @@ terminal_model:
         residual:
           class: ResidualDistanceCollision
           collision_pair: [arm_right_7_link_sc_capsule_0, pylone_sc_link_capsule_5]
+      # gripper_right_pal_atc_sc_link_capsule_0 vs environment
+    - name: collision_tool_cap0
+      active: false
+      constraint:
+        class: ConstraintModelResidual
+        lower: 0.001
+        upper: inf
+        residual:
+          class: ResidualDistanceCollision
+          collision_pair: [gripper_right_pal_atc_sc_link_capsule_0, pylone_sc_link_capsule_0]
+    - name: collision_tool_cap1
+      active: false
+      constraint:
+        class: ConstraintModelResidual
+        lower: 0.001
+        upper: inf
+        residual:
+          class: ResidualDistanceCollision
+          collision_pair: [gripper_right_pal_atc_sc_link_capsule_0, pylone_sc_link_capsule_1]
+    - name: collision_tool_cap2
+      active: false
+      constraint:
+        class: ConstraintModelResidual
+        lower: 0.001
+        upper: inf
+        residual:
+          class: ResidualDistanceCollision
+          collision_pair: [gripper_right_pal_atc_sc_link_capsule_0, pylone_sc_link_capsule_2]
+    - name: collision_tool_cap3
+      active: false
+      constraint:
+        class: ConstraintModelResidual
+        lower: 0.001
+        upper: inf
+        residual:
+          class: ResidualDistanceCollision
+          collision_pair: [gripper_right_pal_atc_sc_link_capsule_0, pylone_sc_link_capsule_3]
+    - name: collision_tool_cap4
+      active: false
+      constraint:
+        class: ConstraintModelResidual
+        lower: 0.001
+        upper: inf
+        residual:
+          class: ResidualDistanceCollision
+          collision_pair: [gripper_right_pal_atc_sc_link_capsule_0, pylone_sc_link_capsule_4]
+    - name: collision_tool_cap5
+      active: false
+      constraint:
+        class: ConstraintModelResidual
+        lower: 0.001
+        upper: inf
+        residual:
+          class: ResidualDistanceCollision
+          collision_pair: [gripper_right_pal_atc_sc_link_capsule_0, pylone_sc_link_capsule_5]

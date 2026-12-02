@@ -1,0 +1,32 @@
+<?xml version="1.0"?>
+<?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
+<package format="3">
+  <name>agimus_demos_plotjuggler_plugins</name>
+  <version>0.0.0</version>
+  <description>
+    PlotJuggler plugins for the agimus demos.
+  </description>
+  <maintainer email="krzysztof.wojciechowski@pal-robotics.com">Krzysztof Wojciechowski</maintainer>
+  <license>BSD-2</license>
+
+  <buildtool_depend>ament_cmake</buildtool_depend>
+
+  <build_depend>qtbase5-dev</build_depend>
+  <exec_depend>libqt5-core</exec_depend>
+  <exec_depend>libqt5-widgets</exec_depend>
+
+  <depend>agimus_msgs</depend>
+  <depend>pinocchio</depend>
+  <depend>plotjuggler</depend>
+  <depend>rclcpp</depend>
+  <depend>sensor_msgs</depend>
+  <depend>std_msgs</depend>
+
+  <exec_depend>ros2run</exec_depend>
+
+  <test_depend>ament_cmake_gtest</test_depend>
+
+  <export>
+    <build_type>ament_cmake</build_type>
+  </export>
+</package>

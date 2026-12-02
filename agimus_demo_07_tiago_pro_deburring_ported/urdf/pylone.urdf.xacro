@@ -2,6 +2,13 @@
 <robot name="pylone" xmlns:xacro="http://www.ros.org/wiki/xacro">
 
   <xacro:arg name="with_sc" default="false"/>
+  <!-- Base box the pylone stands on, its top is at the bottom of the pylone.
+       The default footprint is the one of the pylone. -->
+  <xacro:arg name="base_size_x" default="0.45"/>
+  <xacro:arg name="base_size_y" default="0.41"/>
+  <xacro:arg name="base_size_z" default="0.40"/>
+  <xacro:property name="base_size" value="$(arg base_size_x) $(arg base_size_y) $(arg base_size_z)"/>
+  <xacro:property name="pylone_bottom_z" value="-0.3"/>
 
   <material name="grey">
     <color rgba="0.0 0.9 0.9 1.0"/>
@@ -21,12 +28,42 @@
               scale="1.0 1.0 1.0"/>
       </geometry>
     </collision>
+    <!-- Back plate of the pylone (pylone_link_1), same as the Panda demo. -->
+    <xacro:if value="${'$(arg with_sc)' == 'true'}">
+      <collision>
+        <origin rpy="1.57 0.0 1.57" xyz="0.0 0.0 -0.265"/>
+        <geometry><box size="0.410 0.0025 0.370"/></geometry>
+      </collision>
+    </xacro:if>
     <inertial>
       <origin rpy="0 0 0" xyz="0.0 0.0 0.0"/>
       <mass value="0.1"/>
       <inertia ixx="1" ixy="0" ixz="0" iyy="1" iyz="0" izz="1"/>
     </inertial>
   </link>
+
+  <material name="dark_grey">
+    <color rgba="0.3 0.3 0.3 1.0"/>
+  </material>
+
+  <link name="pylone_base_link">
+    <visual>
+      <geometry><box size="${base_size}"/></geometry>
+      <material name="dark_grey"/>
+    </visual>
+    <collision>
+      <geometry><box size="${base_size}"/></geometry>
+    </collision>
+    <inertial>
+      <mass value="0.1"/>
+      <inertia ixx="1" ixy="0" ixz="0" iyy="1" iyz="0" izz="1"/>
+    </inertial>
+  </link>
+  <joint name="pylone_base_link_joint" type="fixed">
+    <origin xyz="0.0275 0.0 ${pylone_bottom_z - $(arg base_size_z) / 2}" rpy="0 0 0"/>
+    <parent link="pylone_link"/>
+    <child link="pylone_base_link"/>
+  </joint>
 
   <!-- Simplified capsule collision geometry for MPC — same geometry as Panda pylone -->
   <xacro:if value="${'$(arg with_sc)' == 'true'}">
@@ -113,10 +150,33 @@
         <geometry><sphere radius="0.004"/></geometry>
       </collision>
 
-      <!-- Flat face box -->
+      <!-- Boxes, same as the Panda demo (pylone_sc_link_18 ... 23). -->
+      <!-- Side faces of the pylone (18, 19) -->
       <collision>
         <origin rpy="0 0 0" xyz="0.25 0.2025 0.0"/>
         <geometry><box size="0.5 0.005 0.55"/></geometry>
+      </collision>
+      <collision>
+        <origin rpy="0 0 0" xyz="0.25 -0.2025 0.0"/>
+        <geometry><box size="0.5 0.005 0.55"/></geometry>
+      </collision>
+      <!-- Faces left and right of the hole (20, 21) -->
+      <collision>
+        <origin rpy="0.0 0 1.57" xyz="0.032 0.1525 -0.058"/>
+        <geometry><box size="0.105 0.0025 0.478"/></geometry>
+      </collision>
+      <collision>
+        <origin rpy="0.0 0 1.57" xyz="0.032 -0.1525 -0.058"/>
+        <geometry><box size="0.105 0.0025 0.478"/></geometry>
+      </collision>
+      <!-- Faces above and below the hole (22, 23) -->
+      <collision>
+        <origin rpy="0.0 0 1.57" xyz="0.032 0.0 0.14"/>
+        <geometry><box size="0.410 0.0025 0.075"/></geometry>
+      </collision>
+      <collision>
+        <origin rpy="0.0 0 1.57" xyz="0.032 0.0 -0.23"/>
+        <geometry><box size="0.410 0.0025 0.075"/></geometry>
       </collision>
 
     </link>

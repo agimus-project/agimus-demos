@@ -1,0 +1,8 @@
+---
+# Simulation override of agimus_controller_params.yaml.
+agimus_controller_node:
+  ros__parameters:
+    # With Gazebo on the same computer one solve takes ~15 ms. At 200 Hz the
+    # solve timer is always due and the /mpc_input queue overflows, dropping
+    # references. 50 Hz is about the achieved solve rate.
+    rate: 50.0

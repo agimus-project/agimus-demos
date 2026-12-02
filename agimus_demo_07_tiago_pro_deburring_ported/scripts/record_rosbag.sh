@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Record a rosbag of the TIAGo Pro deburring demo (topics of interest for
-# force tracking and MPC performance, as recorded by the fixed TIAGo demo).
+# Record a rosbag of the topics of interest for force tracking and MPC
+# performance.
 #
 # Usage:
 #   record_rosbag.sh [output_name] [extra ros2 bag record arguments...]
