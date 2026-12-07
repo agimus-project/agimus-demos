@@ -1,0 +1,120 @@
+---
+force_sensor_filter:
+  wrench_topic:
+    type: string
+    default_value: /ft_sensor_right_controller/wrench
+    description: Topic of the raw F/T sensor wrench (geometry_msgs/WrenchStamped).
+    read_only: true
+    validation:
+      not_empty<>: []
+  measurement_frame_id:
+    type: string
+    default_value: wrist_right_ft_sensor_link
+    description: Frame of the robot model in which the raw wrench is measured.
+    read_only: true
+    validation:
+      not_empty<>: []
+  reference_frame:
+    type: string
+    default_value: LOCAL
+    description: Pinocchio reference frame of the published wrench, at the origin of the (calibrated)
+      measurement frame. LOCAL keeps the sensor axes, LOCAL_WORLD_ALIGNED rotates the force
+      and torque into the world axes. Must match the `ref` of the contact model of the OCP,
+      as the wrench is fed as is into x0.f.
+    read_only: true
+    validation:
+      one_of<>: [[LOCAL, LOCAL_WORLD_ALIGNED]]
+  gravity_vector:
+    type: double_array
+    default_value: [0.0, 0.0, 9.81]
+    description: Gravity vector used to compute forces related to end effector mass.
+    read_only: true
+    validation:
+      fixed_size<>: [3]
+  bias_measurement_samples:
+    type: int
+    default_value: 50
+    description: Number of samples averaged at startup to estimate the sensor bias.
+    read_only: true
+    validation:
+      gt<>: [0]
+  invert_forces:
+    type: bool
+    default_value: false
+    description: Invert sign of the read forces signs.
+    read_only: true
+  filter_cutoff_hz:
+    type: double
+    default_value: 18.0
+    description: Cutoff frequency [Hz] of the 2nd order Butterworth low-pass filter.
+    read_only: true
+    validation:
+      gt<>: [0.0]
+  filter_sample_rate_hz:
+    type: double
+    default_value: 1000.0
+    description: Sample rate [Hz] assumed for the Butterworth filter design. Must be more
+      than twice filter_cutoff_hz.
+    read_only: true
+    validation:
+      gt<>: [0.0]
+  contact_detection:
+    axis_mask:
+      type: string
+      default_value: z
+      description: Sensor local axes (letters xyz) used to detect the contact. The threshold
+        is compared to the norm of the selected axes.
+      validation:
+        not_empty<>: []
+    lower_threshold:
+      type: double
+      default_value: 4.0
+      description: Force [N] below which the contact is released.
+      validation:
+        gt_eq<>: [0.0]
+    upper_threshold:
+      type: double
+      default_value: 6.0
+      description: Force [N] above which the contact is detected.
+      validation:
+        gt_eq<>: [0.0]
+    hysteresis_samples:
+      type: int
+      default_value: 5
+      description: Minimum number of wrench samples between two contact state switches.
+      validation:
+        gt_eq<>: [0]
+  calibration:
+    measurement_frame:
+      xyz:
+        type: double_array
+        default_value: [0.0, 0.0, 0.0]
+        description: Calibrated offset [m] applied to the measurement reference frame. Not
+          used by the gravity compensation (rotation only).
+        read_only: true
+        validation:
+          fixed_size<>: [3]
+      rpy:
+        type: double_array
+        default_value: [0.0, 0.0, 0.0]
+        description: Calibrated rotation offset [rad] applied to the measurement frame.
+        read_only: true
+        validation:
+          fixed_size<>: [3]
+    com:
+      xyz:
+        type: double_array
+        default_value: [0.0, 0.0, 0.0]
+        description: Calibrated offset [m] between measurement frame and center of mass of
+          the end effector. Lever arm of the gravity torque removed from the wrench.
+        read_only: true
+        validation:
+          fixed_size<>: [3]
+      mass:
+        type: double
+        default_value: 0.0
+        description: Mass [kg] of the tool below the measurement frame. 0.0 disables the gravity
+          compensation.
+        read_only: true
+        validation:
+          gt_eq<>: [0.0]

@@ -1,0 +1,11 @@
+<library path="agimus_demos_rviz_plugins">
+  <class name="agimus_demos_rviz_plugins/X0Frame"
+         type="agimus_demos_rviz_plugins::X0FrameDisplay"
+         base_class_type="rviz_common::Display">
+    <description>
+      Placement of a selected frame at an OCP node (x0 by default) of the
+      agimus_controller MpcDebug state predictions, computed with pinocchio.
+    </description>
+    <message_type>agimus_msgs/msg/MpcDebug</message_type>
+  </class>
+</library>

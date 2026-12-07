@@ -265,6 +265,17 @@ def generate_default_tiago_pro_args() -> list[DeclareLaunchArgument]:
             description="Path to RViz configuration file",
         ),
         DeclareLaunchArgument(
+            "use_plotjuggler",
+            default_value="false",
+            description="Visualize time series with PlotJuggler",
+            choices=["true", "false"],
+        ),
+        DeclareLaunchArgument(
+            "plotjuggler_config_path",
+            default_value="",
+            description="Path to PlotJuggler layout file (empty = no layout).",
+        ),
+        DeclareLaunchArgument(
             "world_name",
             default_value="empty",
             description="Gazebo world name from the pal_gazebo_worlds package.",
@@ -421,6 +432,13 @@ def generate_default_tiago_pro_args() -> list[DeclareLaunchArgument]:
             "pc_yaml",
             default_value="config/tiago_pro/dummy_controllers.yaml",
             description="Path relative to lfc_pkg share to the passthrough controllers params file (simulation).",
+        ),
+        DeclareLaunchArgument(
+            "lfc_override_params_file",
+            default_value="",
+            description="Optional absolute path of a params file loaded after the LFC/JSE "
+            + "params files, overriding some of their values (e.g. per demo moving joints). "
+            + "On the real robot the file has to exist at this path on both computers.",
         ),
     ]
 

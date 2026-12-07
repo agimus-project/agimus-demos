@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# Starts PlotJuggler with the agimus demos plugins. PlotJuggler only looks for
+# ROS plugins in the plotjuggler_ros package, so the plugin folder of this
+# package is given explicitly.
+#
+# Without a --layout/-l argument, the position layout (layouts/mpc_tails.xml)
+# is loaded. --with-torque also opens a second window, in parallel, with the
+# torque layout (layouts/mpc_tails_torque.xml, same joints in the same order).
+# Other arguments are passed to PlotJuggler.
+set -euo pipefail
+
+lib_dir="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")"
+package="$(basename "${lib_dir}")"
+layouts="$(readlink -f "${lib_dir}/../../share/${package}/layouts")"
+plugins=(--plugin_folders "${lib_dir}/plotjuggler_plugins")
+
+with_torque=false
+args=()
+for arg in "$@"; do
+  if [ "${arg}" = "--with-torque" ]; then
+    with_torque=true
+  else
+    args+=("${arg}")
+  fi
+done
+
+if ${with_torque}; then
+  ros2 run plotjuggler plotjuggler "${plugins[@]}" \
+    --layout "${layouts}/mpc_tails_torque.xml" ${args[@]+"${args[@]}"} &
+  torque_pid=$!
+  trap 'kill "${torque_pid}" 2>/dev/null' EXIT
+fi
+
+case " ${args[*]-} " in
+  *" --layout "* | *" -l "*) ;;
+  *) args+=(--layout "${layouts}/mpc_tails.xml") ;;
+esac
+ros2 run plotjuggler plotjuggler "${plugins[@]}" "${args[@]}"

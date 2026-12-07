@@ -1,0 +1,42 @@
+---
+# Parameters are described in src/force_sensor_filter_parameters.yaml.
+force_sensor_filter:
+  ros__parameters:
+    wrench_topic: /ft_sensor_right_controller/wrench
+    measurement_frame_id: wrist_right_ft_sensor_link
+    bias_measurement_samples: 100
+    # f = -raw - bias - m * R^T * g with g = [0, 0, -9.81]
+    #   = -(raw - m * R^T * [0, 0, 9.81]) - bias.
+    # The tool weight is removed as in the force_sensor_filter.py of
+    # agimus_demo_07_fixed_tiago_pro_deburring (raw, g = +9.81, mass
+    # calibrated on the robot), but the output has the opposite sign: the
+    # force of the environment on the tool (the sensor reads the force of the
+    # sensor on the tool, -weight - f_env). The sign of x0.f and of the LFC
+    # force channel follows this output (agimus_controller
+    # _CONTACT_FORCE_SIGN = +1). Check it with a known push on the robot.
+    # Same as the `ref` of the soft contact model in ocp_definition_file.yaml:
+    # the wrench goes as is into x0.f of the OCP.
+    reference_frame: LOCAL_WORLD_ALIGNED
+    gravity_vector: [0.0, 0.0, -9.81]
+    invert_forces: true
+    filter_cutoff_hz: 18.0
+    filter_sample_rate_hz: 1000.0
+    contact_detection:
+      hysteresis_samples: 20
+      # Sensor local z axis (tool axis).
+      axis_mask: z
+      # Contact detected above 2 N, released below 1 N. The no-contact
+      # residual of |f_z| reached 3.2 N on the robot (bag
+      # control_20261204_020634, bias computed at startup in the tuck pose,
+      # 2.4-2.5 N held at the hole): recalibrate the bias
+      # (~/calibrate) at the approach pose, the arm still, before the contact.
+      lower_threshold: 1.0
+      upper_threshold: 2.0
+    calibration:
+      measurement_frame:
+        xyz: [0.0, 0.0, 0.0]
+        rpy: [0.0, 0.0, 0.0]
+      # pal-atc tool, calibrated on the robot.
+      com:
+        xyz: [0.00039, 0.00088, 0.05880]
+        mass: 1.36619

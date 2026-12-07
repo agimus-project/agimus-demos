@@ -1,0 +1,568 @@
+---
+deburring_path_planner:
+  handles_srdf_path:
+    type: string
+    description: Path to the SRDF defining the handles (holes) of the deburred object.
+    read_only: true
+  rate:
+    type: double
+    description: Frequency [Hz] of the initialization watchdog.
+    default_value: 2.0
+    read_only: true
+    validation:
+      gt<>: [0.0]
+  hpp_handle_to_ee_rot:
+    type: double_array
+    description: Rotation [rad] (roll, pitch, yaw) composed with every HPP handle frame to
+      obtain the tool frame at grasp. The tool frame z axis has to point into the hole.
+    default_value: [0.0, 0.0, 0.0]
+    read_only: true
+    validation:
+      fixed_size<>: [3]
+      element_bounds<>: [-3.141592655, 3.141592655]
+  tool_offset_correction:
+    type: double_array
+    description: Translation offset [m] of the tool frame, expressed in the rotated handle
+      frame.
+    default_value: [0.0, 0.0, 0.0]
+    read_only: true
+    validation:
+      fixed_size<>: [3]
+  tool_frame_id:
+    type: string
+    description: Name of the frame associated with the tool.
+    read_only: true
+  measurement_frame_id:
+    type: string
+    description: Name of the frame associated with force measurement (contact frame of the
+      OCP).
+    read_only: true
+  world_frame_id:
+    type: string
+    description: Name of the frame used as a world reference (root of the robot URDF).
+    read_only: true
+  ocp_buffer_size:
+    type: int
+    default_value: 100
+    description: Number of points kept in the buffer of agimus_controller.
+    read_only: true
+    validation:
+      gt<>: 1
+  moving_joints:
+    type: string_array
+    description: Names of the joints controlled by the MPC (order of the MPC state).
+    read_only: true
+  locked_joints:
+    names:
+      type: string_array
+      description: Joints of the robot locked at given values, both in HPP and in the reduced
+        pinocchio model used for forward kinematics (e.g. the torso and the left arm). All
+        other joints which are not moving are locked at their neutral value.
+      default_value: ['']
+      read_only: true
+    values:
+      type: double_array
+      description: Values of `locked_joints.names`.
+      default_value: [0.0]
+      read_only: true
+  tuck:
+    right_arm:
+      type: double_array
+      description: Configuration of the moving joints reached when goal with handle name `tuck`
+        is requested. Can be changed at runtime.
+      validation:
+        not_empty<>: []
+  visualization:
+    publish_path:
+      type: bool
+      description: Whether to publish the path as markers.
+      default_value: true
+      read_only: true
+    marker_size:
+      type: double
+      description: Size of the marker [m].
+      default_value: 0.01
+      read_only: true
+    marker_color:
+      type: double_array
+      description: RGBA color of the markers.
+      default_value: [1.0, 0.0, 0.0, 0.5]
+      read_only: true
+      validation:
+        fixed_size<>: [4]
+        element_bounds<>: [0.0, 1.0]
+    use_viser:
+      type: bool
+      description: Whether to start a Viser viewer looping the last planned HPP path.
+      default_value: false
+      read_only: true
+    use_ocp_smoother_viser:
+      type: bool
+      description: Whether to start a Viser viewer of the collision model and pairs of the
+        OCP smoother, showing the last planned path.
+      default_value: false
+      read_only: true
+    ocp_smoother_viser_port:
+      type: int
+      description: Port of the OCP smoother collision viewer.
+      default_value: 8082
+      read_only: true
+  max_joint_velocity:
+    type: double_array
+    description: Maximum angular velocity [rad/s] for each moving joint, used for joining
+      motions and interpolation.
+    read_only: true
+    validation:
+      lower_element_bounds<>: [0.0]
+  ocp_dt:
+    type: double
+    description: Time step of the trajectory sent to the MPC. Has to match the agimus_controller
+      `ocp.dt`.
+    default_value: 0.005
+    read_only: true
+    validation:
+      gt<>: [0.0]
+  spindle:
+    enabled:
+      type: bool
+      description: Whether to command the spindle during the deburring stage.
+      default_value: true
+    controller:
+      type: string
+      description: Name of the velocity controller of the spindle. Commands are published
+        on `/<controller>/commands`.
+      default_value: gripper_right_forward_controller_vel
+      read_only: true
+    speed:
+      type: double
+      description: Velocity command of the spindle [rad/s] during the deburring stage.
+      default_value: 1.0
+  generators_params:
+    trajectory_smoother:
+      type: string
+      description: Which trajectory smoother to use on HPP paths.
+      read_only: true
+      validation:
+        one_of<>: [[none, interpolate, ocp]]
+    use_precomputed_trajectories:
+      type: bool
+      description: Reuse precomputed trajectories between certain handles. Useful only for
+        demonstration cases.
+      default_value: false
+      read_only: true
+    precomputed_trajectories_path:
+      type: string
+      description: Path to a folder containing precomputed trajectories.
+      default_value: ''
+      read_only: true
+    precomputed_replay_speed_scale:
+      type: double
+      description: Replay speed scaling for loaded precomputed trajectories. Greater than
+        1.0 makes replay faster.
+      default_value: 1.0
+      read_only: true
+      validation:
+        gt<>: [0.0]
+    hpp_generator:
+      robot_srdf_path:
+        type: string
+        description: Path to the SRDF of the robot used by HPP (grippers, collision pairs).
+        read_only: true
+      deburred_object_urdf_path:
+        type: string
+        description: Path to the URDF (or xacro) of the deburred object used by HPP.
+        read_only: true
+      ground_urdf_path:
+        type: string
+        description: Path to the URDF of the ground used by HPP.
+        read_only: true
+      ground_srdf_path:
+        type: string
+        description: Path to the SRDF of the ground used by HPP.
+        read_only: true
+      robot_name:
+        type: string
+        description: Name of the robot in HPP.
+        default_value: tiago_pro
+        read_only: true
+      gripper_name:
+        type: string
+        description: Name of the gripper used by the demo (defined in robot SRDF).
+        default_value: gripper
+        read_only: true
+      deburred_object_name:
+        type: string
+        description: Name of the object to which handles are attached.
+        default_value: pylone
+        read_only: true
+      handles:
+        type: string_array
+        description: Handles registered in the HPP constraint graph. Use `['*']` to register
+          all handles found in `handles_srdf_path`. Only registered handles can be requested.
+        read_only: true
+        validation:
+          not_empty<>: []
+      security_margin:
+        type: double
+        description: Security margin [m] between robot and deburred object.
+        default_value: 0.02
+        read_only: true
+      approach_tool_margin:
+        type: double
+        description: Security margin [m] between gripper/tool links and the deburred object
+          on the approach transition.
+        default_value: 0.01
+        read_only: true
+      max_attempts:
+        type: int
+        description: Number of random configurations tried to find a collision free pregrasp.
+        default_value: 50
+        read_only: true
+        validation:
+          gt<>: [0]
+      max_iterations:
+        type: int
+        description: Maximum number of iterations of the HPP transition planner.
+        default_value: 5000
+        read_only: true
+        validation:
+          gt<>: [0]
+      shortcut_passes:
+        type: int
+        description: Number of RandomShortcut passes applied to planned paths.
+        default_value: 3
+        read_only: true
+        validation:
+          gt_eq<>: [0]
+      slowdown_factor:
+        type: double
+        description: Time scaling factor applied when sampling HPP trajectory. Higher values
+          produce slower motion.
+        default_value: 3.0
+        read_only: true
+        validation:
+          gt<>: [0.0]
+    ocp_smoother:
+      optimizer_ocp_dt:
+        type: double
+        description: Time step used by optimizer OCP
+        default_value: 0.1
+        read_only: true
+        validation:
+          gt_eq<>: [0.0]
+      optimizer_ocp_horizon:
+        type: int
+        description: Number of nodes in the optimizer OCP.
+        default_value: 49
+        read_only: true
+        validation:
+          gt<>: [0]
+      running_costs:
+        type: string_array
+        description: Residual blocks (JSON) inserted in the running cost section.
+        default_value: ['']
+        read_only: true
+      terminal_costs:
+        type: string_array
+        description: Residual blocks (JSON) inserted in the terminal cost section.
+        default_value: ['']
+        read_only: true
+      robot_collision_links:
+        type: string_array
+        description: Robot links used to generate dense collision matrix with the environment.
+        default_value: ['']
+        read_only: true
+      environment_links:
+        type: string_array
+        description: Environment links used to generate dense collision matrix with the robot.
+        default_value: ['']
+        read_only: true
+      extra_collision_pairs:
+        type: string_array
+        description: >-
+          Collision pairs added to the dense matrix, as "first, second" geometry
+          names (e.g. self collision between two robot geometries).
+        default_value: ['']
+        read_only: true
+      collision_distance:
+        type: double
+        description: Collision distance used in OCP config.
+        default_value: 0.02
+        read_only: true
+        validation:
+          gt_eq<>: [0.0]
+      joint_shrink_range:
+        type: double
+        description: Range to which ranges of joints should be reduced.
+        default_value: 1.0
+        read_only: true
+        validation:
+          gt<>: [0.0]
+          lt_eq<>: [1.0]
+      n_threads:
+        type: int
+        description: Number of threads used by OCP.
+        default_value: 1
+        read_only: true
+        validation:
+          gt<>: [0]
+      solver_iters:
+        type: int
+        description: Number of solver iterations of OCP.
+        default_value: 50
+        read_only: true
+        validation:
+          gt<>: [0]
+      qp_iters:
+        type: int
+        description: Number of QP iterations of OCP.
+        default_value: 10000
+        read_only: true
+        validation:
+          gt<>: [0]
+      use_line_search:
+        type: bool
+        description: Whether to use line search in OCP.
+        default_value: true
+        read_only: true
+      callbacks:
+        type: bool
+        description: Whether to use callbacks in OCP.
+        default_value: true
+        read_only: true
+      w_robot_effort:
+        type: double_array
+        description: Weights of the regularization around gravity compensation torque.
+        validation:
+          not_empty<>: []
+          lower_element_bounds<>: [0.0]
+      w_robot_velocity:
+        type: double_array
+        description: Weights of the regularization around zero velocity.
+        validation:
+          not_empty<>: []
+          lower_element_bounds<>: [0.0]
+      running_w_robot_configuration:
+        type: double_array
+        description: Configuration weights of running nodes.
+        validation:
+          not_empty<>: []
+          lower_element_bounds<>: [0.0]
+      running_w_frame_rotation:
+        type: double_array
+        description: Tool rotation weights of running nodes.
+        validation:
+          fixed_size<>: [3]
+          lower_element_bounds<>: [0.0]
+      running_w_frame_translation:
+        type: double_array
+        description: Tool translation weights of running nodes.
+        validation:
+          fixed_size<>: [3]
+          lower_element_bounds<>: [0.0]
+      terminal_w_robot_configuration:
+        type: double_array
+        description: Configuration weights of the terminal node.
+        validation:
+          not_empty<>: []
+          lower_element_bounds<>: [0.0]
+      terminal_w_frame_rotation:
+        type: double_array
+        description: Tool rotation weights of the terminal node.
+        validation:
+          fixed_size<>: [3]
+          lower_element_bounds<>: [0.0]
+      terminal_w_frame_translation:
+        type: double_array
+        description: Tool translation weights of the terminal node.
+        validation:
+          fixed_size<>: [3]
+          lower_element_bounds<>: [0.0]
+    grasp_generator:
+      linear_vel:
+        type: double
+        description: Peak linear velocity [m/s] of the tool during insertion and retraction.
+        read_only: true
+        validation:
+          gt<>: [0.0]
+      linear_acc:
+        type: double
+        description: Peak linear acceleration [m/s^2] of the tool during insertion and retraction.
+        read_only: true
+        validation:
+          gt<>: [0.0]
+      linear_jerk:
+        type: double
+        description: Linear jerk [m/s^3] of the tool during insertion and retraction.
+        read_only: true
+        validation:
+          gt<>: [0.0]
+      ik_iterations:
+        type: int
+        description: Maximum number of iterations of the IK solved for every point of the
+          line.
+        default_value: 60
+        read_only: true
+        validation:
+          gt<>: [0]
+      ik_tolerance:
+        type: double
+        description: Tolerance of the IK solved for every point of the line.
+        default_value: 1.0e-5
+        read_only: true
+        validation:
+          gt<>: [0.0]
+    metal_deburring_generator:
+      force_gain_ramp_time:
+        type: double
+        description: Time [s] of the ramp of the force weight (`weights.deburring_motion.w_desired_force`)
+          from 0 to its value before the force is applied, and back to 0 once the force is
+          released. The force reference is `contact_force` during the ramp up and 0 during
+          the ramp down.
+        validation:
+          gt_eq<>: [0.0]
+      position_gain_ramp_time:
+        type: double
+        description: Time [s] of the ramp of the tool position weight (`weights.deburring_motion.w_frame_translation`,
+          the rotation weight is kept) from its value to 0 once the force weight is up, and
+          back to its value once the force reference is released, before the force weight
+          ramps down. The tool is handed over from position tracking to force tracking and
+          back without being left with neither.
+        default_value: 5.0
+        validation:
+          gt_eq<>: [0.0]
+      release_backoff_distance:
+        type: double
+        description: Distance [m] the tool is moved back along the insertion axis once the
+          contact is released. The tool position reference is anchored at the measured tool
+          pose when the position weight comes back (no motion requested while the contact
+          model is switched off), then moved back by this distance over `release_backoff_time`,
+          in free space. The following retraction never goes deeper than that.
+        default_value: 0.003
+        validation:
+          gt_eq<>: [0.0]
+      release_backoff_time:
+        type: double
+        description: Time [s] of the smooth (quintic) backoff of the tool position reference
+          by `release_backoff_distance` once the contact model is switched off. Slow enough
+          for the MPC not to lunge when the arm breaks free of the joint friction.
+        default_value: 3.0
+        validation:
+          gt_eq<>: [0.0]
+      contact_force:
+        type: double
+        description: Small force [N] applied before the force weight ramps up and kept while
+          it ramps up, so that the MPC keeps pushing the tool toward the hole. Has to be lower
+          or equal to `deburring_force`.
+        default_value: 0.1
+        validation:
+          gt_eq<>: [0.0]
+      deburring_time:
+        type: double
+        description: Time [s] the force and its weight are held at `deburring_force` and full
+          weight, between the force ramps.
+        validation:
+          gt_eq<>: [0.0]
+      deburring_force:
+        type: double
+        description: Target force [N] applied during deburring.
+        validation:
+          gt_eq<>: [0.0]
+      force_rate_up:
+        type: double
+        description: Rate [N/s] of the force increase.
+        validation:
+          gt<>: [0.0]
+      force_rate_down:
+        type: double
+        description: Rate [N/s] of the force decrease.
+        validation:
+          gt<>: [0.0]
+      release_hold_time:
+        type: double
+        description: Time [s] the force weight is held after the force has gone down to 0,
+          before the force weight ramps down.
+        default_value: 1.0
+        validation:
+          gt_eq<>: [0.0]
+      settle_time:
+        type: double
+        description: Time [s] the robot is held still with zero force and zero force weight
+          at the end of the deburring, so that the MPC settles before switching to the retraction.
+        default_value: 2.0
+        validation:
+          gt_eq<>: [0.0]
+  weights:
+    schedule:
+      interpolation_time:
+        type: double
+        description: Time to interpolate between weights.
+        default_value: 1.0
+        validation:
+          gt_eq<>: [0.0]
+    follow_joint_trajectory:
+      w_robot_configuration: &w_conf
+        type: double_array
+        description: Weights associated to regularization around desired robot configuration.
+        validation:
+          not_empty<>: []
+          lower_element_bounds<>: [0.0]
+      w_robot_velocity: &w_vel
+        type: double_array
+        description: Weights associated to regularization around desired robot velocity.
+        validation:
+          not_empty<>: []
+          lower_element_bounds<>: [0.0]
+      w_robot_acceleration: &w_acc
+        type: double_array
+        description: Weights associated to regularization around desired robot acceleration.
+        validation:
+          not_empty<>: []
+          lower_element_bounds<>: [0.0]
+      w_robot_effort: &w_eff
+        type: double_array
+        description: Weights associated to regularization around gravity compensation torque.
+        validation:
+          not_empty<>: []
+          lower_element_bounds<>: [0.0]
+      w_frame_rotation: &w_rot
+        type: double_array
+        description: Weights associated to rotation of the tool frame.
+        validation:
+          fixed_size<>: [3]
+          lower_element_bounds<>: [0.0]
+      w_frame_translation: &w_trans
+        type: double_array
+        description: Weights associated to translation of the tool frame.
+        validation:
+          fixed_size<>: [3]
+          lower_element_bounds<>: [0.0]
+      w_desired_force: &w_force
+        type: double_array
+        description: Weights associated to the force of the measurement frame, world aligned.
+        validation:
+          fixed_size<>: [3]
+          lower_element_bounds<>: [0.0]
+      w_collision_avoidance: &w_col
+        type: double
+        description: Weight of soft collision cost.
+        validation:
+          gt_eq<>: [0.0]
+    insert_retract_tool:
+      w_robot_configuration: *w_conf
+      w_robot_velocity: *w_vel
+      w_robot_acceleration: *w_acc
+      w_robot_effort: *w_eff
+      w_frame_rotation: *w_rot
+      w_frame_translation: *w_trans
+      w_desired_force: *w_force
+      w_collision_avoidance: *w_col
+    deburring_motion:
+      w_robot_configuration: *w_conf
+      w_robot_velocity: *w_vel
+      w_robot_acceleration: *w_acc
+      w_robot_effort: *w_eff
+      w_frame_rotation: *w_rot
+      w_frame_translation: *w_trans
+      w_desired_force: *w_force
+      w_collision_avoidance: *w_col

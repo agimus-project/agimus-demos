@@ -1,6 +1,5 @@
 from launch import LaunchContext, LaunchDescription
 from launch.actions import (
-    ExecuteProcess,
     OpaqueFunction,
     RegisterEventHandler,
 )
@@ -73,16 +72,18 @@ def launch_setup(
             "config",
             "trajectory_weights_params.yaml",
         ]
-    ).perform(context)
-    orchestrator_node = ExecuteProcess(
-        cmd=[
-            "xterm",
-            "-hold",
-            "-e",
-            'bash -c "source /opt/ros/humble/setup.bash && '
-            f'ros2 run agimus_demo_03_mpc_dummy_traj_tiago_pro orchestrator_node.py --ros-args -p use_sim_time:={use_gazebo_bool} --params-file {trajectory_weights_yaml}"',  #
-        ],
+    )
+
+    orchestrator_node = Node(
+        package="agimus_demo_03_mpc_dummy_traj_tiago_pro",
+        executable="orchestrator_node.py",
+        name="orchestrator_node",
         output="screen",
+        prefix="xterm -e",
+        parameters=[
+            get_use_sim_time(),
+            trajectory_weights_yaml,
+        ],
     )
 
     # No collision avoidance case

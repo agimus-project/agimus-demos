@@ -1,0 +1,32 @@
+---
+# Parameters are described in src/control_filter_parameters.yaml.
+# First order low-pass of libfranka (franka::lowpassFilter, applied by
+# libfranka to the commanded torques of the Panda at 1 kHz, 100 Hz cutoff by
+# default), here on the MPC commands before the LFC.
+control_filter:
+  ros__parameters:
+    rate_hz: 500.0
+    # gain = Ts / (Ts + 1 / (2 pi fc)) = pi / (1 + pi) = 0.759 at 500 Hz.
+    cutoff_frequency_hz: 100.0
+    max_cutoff_frequency_hz: 500.0
+    input_timeout: 0.1
+    filter:
+      feedforward: true
+      feedback_gain: true
+      initial_state: true
+      contact_wrench: true
+    # Best effort real time (no PREEMPT_RT kernel on this machine). Each step
+    # falls back with a warning when not permitted. For SCHED_FIFO and memory
+    # locking, /etc/security/limits.conf needs e.g.:
+    #   @realtime  -  rtprio   99
+    #   @realtime  -  memlock  unlimited
+    #   @realtime  -  nice     -20
+    # (user in the `realtime` group, new login). /dev/cpu_dma_latency needs
+    # write access (udev rule or root).
+    realtime:
+      enable: true
+      priority: 80
+      cpu: -1
+      lock_memory: true
+      cpu_dma_latency: true
+      stats_period: 10.0

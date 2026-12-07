@@ -3,9 +3,17 @@
 # Task-space priority: frame tracking dominates, state_reg is a first guess only.
 
 running_model:
-  class: IntegratedActionModelEuler
+  class: IAMSoftContactAugmented
   differential:
-    class: DifferentialActionModelFreeFwdDynamics
+    class: DAMSoftContactAugmentedFwdDynamics
+    Kp: [6000, 6000, 6000]
+    Kv: [100, 100, 100]
+    frame_id: wrist_right_ft_sensor_link
+    oPc: [0.0, 0.0, 0.187928]
+    with_gravity_torque_reg: true
+    enabled_directions: [true, true, true]
+    ref: LOCAL_WORLD_ALIGNED
+    cost_ref: LOCAL_WORLD_ALIGNED
     costs:
     - name: state_reg
       update: true
@@ -17,16 +25,6 @@ running_model:
           weights: 1.0
         residual:
           class: ResidualModelState
-    - name: control_reg
-      update: true
-      weight: 1.0
-      cost:
-        class: CostModelResidual
-        activation:
-          class: ActivationModelWeightedQuad
-          weights: 1.0
-        residual:
-          class: ResidualModelControl
     - name: frame_trans_tracking_tool
       update: true
       weight: 1.0
@@ -51,9 +49,17 @@ running_model:
           frame_id: gripper_right_tool_holder
 
 terminal_model:
-  class: IntegratedActionModelEuler
+  class: IAMSoftContactAugmented
   differential:
-    class: DifferentialActionModelFreeFwdDynamics
+    class: DAMSoftContactAugmentedFwdDynamics
+    Kp: [6000, 6000, 6000]
+    Kv: [100, 100, 100]
+    frame_id: wrist_right_ft_sensor_link
+    oPc: [0.0, 0.0, 0.187928]
+    with_gravity_torque_reg: true
+    enabled_directions: [true, true, true]
+    ref: LOCAL_WORLD_ALIGNED
+    cost_ref: LOCAL_WORLD_ALIGNED
     costs:
     - name: state_reg
       update: true

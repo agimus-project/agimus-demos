@@ -1,0 +1,178 @@
+---
+deburring_path_planner_node:
+  ros__parameters:
+    # Single handle of the fixed demo (hole_right_25, clearance 3 cm).
+    handles_srdf_path: $(find-pkg-share agimus_demo_07_tiago_pro_deburring_ported)/hpp/pylone.srdf
+    rate: 2.0
+    tool_frame_id: gripper_right_tool_holder
+    measurement_frame_id: wrist_right_ft_sensor_link
+    world_frame_id: base_footprint
+    # Composed with every handle frame: tool z axis = handle x axis (into the
+    # hole).
+    hpp_handle_to_ee_rot: [-1.570796327, 0.0, -1.570796327]
+    tool_offset_correction: [0.0, 0.0, 0.0]
+    visualization:
+      publish_path: true
+      marker_size: 0.01
+      marker_color: [1.0, 0.0, 0.0, 0.5]
+      use_viser: $(var use_viser)
+      use_ocp_smoother_viser: $(var use_collision_viser)
+      ocp_smoother_viser_port: 8082
+    # Limits used by joining motions and interpolatio o
+    max_joint_velocity: [0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5]
+    # Has to match agimus_controller_params.yaml ocp.dt.
+    ocp_dt: 0.01
+    ocp_buffer_size: 100
+    # Has to match `mpc_moving_joint_names` of config/agimus_controller_params.yaml.
+    moving_joints:
+    - arm_right_1_joint
+    - arm_right_2_joint
+    - arm_right_3_joint
+    - arm_right_4_joint
+    - arm_right_5_joint
+    - arm_right_6_joint
+    - arm_right_7_joint
+    # Joints locked at given values, others are locked at neutral. The 7 joints
+    # of the right arm are all moving, only the torso and the left arm are
+    # locked.
+    locked_joints:
+      names:
+      - torso_lift_joint
+      - arm_left_1_joint
+      - arm_left_2_joint
+      - arm_left_3_joint
+      - arm_left_4_joint
+      - arm_left_5_joint
+      - arm_left_6_joint
+      - arm_left_7_joint
+      values: [0.0, 0.5, -1.83, -0.47, -2.35, 0.0, -1.2, 0.0]
+    tuck:
+      right_arm: [-0.84, -1.58, -0.34, -2.15, 0.0, -1.2, 0.0]
+    spindle:
+      enabled: false
+      controller: gripper_right_forward_controller_vel
+      speed: 1.0
+    generators_params:
+      # trajectory_smoother is set at the launch file level
+      use_precomputed_trajectories: $(var use_precomputed_trajectories)
+      precomputed_trajectories_path: /home/kwojciecho/Documents/tiago_pro_nix/src/vcs_tiago_pro/agimus-demos/agimus_demo_07_tiago_pro_deburring_ported/precomputed_trajectories
+      # precomputed_replay_speed_scale is set at the launch file level
+      hpp_generator:
+        robot_srdf_path: $(find-pkg-share agimus_demo_07_tiago_pro_deburring_ported)/hpp/tiago_pro.srdf
+        deburred_object_urdf_path: $(find-pkg-share agimus_demo_07_tiago_pro_deburring_ported)/urdf/pylone.urdf.xacro
+        ground_urdf_path: $(find-pkg-share agimus_demo_07_tiago_pro_deburring_ported)/urdf/ground.urdf
+        ground_srdf_path: $(find-pkg-share agimus_demo_07_tiago_pro_deburring_ported)/hpp/ground.srdf
+        robot_name: tiago_pro
+        gripper_name: gripper
+        deburred_object_name: pylone
+        # Handles registered in the HPP graph. ['*'] registers all of them.
+        handles:
+        - hole_right_25
+        security_margin: 0.05
+        approach_tool_margin: 0.02
+        max_attempts: 50
+        max_iterations: 5000
+        shortcut_passes: 3
+        slowdown_factor: 3.0
+
+      # Those parameters are not related to the MPC controlling the robot directly.
+      # They are used by an OCP refining HPP trajectories before execution
+      # (launch argument smooth_with_ocp:=true).
+      ocp_smoother:
+        optimizer_ocp_dt: 0.5
+        optimizer_ocp_horizon: 200
+        running_costs:
+        - '{"class": "ResidualModelState"}'
+        - '{"class": "ResidualModelControlGrav"}'
+        terminal_costs:
+        - '{"class": "ResidualModelState"}'
+        # Uses `tool_frame_id` for those costs
+        - '{"class": "ResidualModelFrameTranslation", "id": 0}'
+        - '{"class": "ResidualModelFrameRotation", "id": 0}'
+        # Every robot link is checked against every environment link.
+        robot_collision_links:
+        - arm_right_3_link_sc_capsule_0
+        - arm_right_5_link_sc_capsule_0
+        - arm_right_7_link_sc_capsule_0
+        # - gripper_right_pal_atc_sc_link_capsule_0
+        # TIAGo base box and torso capsule, pylone capsules and the box the
+        # pylone stands on.
+        environment_links:
+        - tiago_base_sc_link_0
+        - tiago_torso_sc_link_capsule_0
+        - pylone_sc_link_capsule_0
+        - pylone_sc_link_capsule_1
+        - pylone_sc_link_capsule_2
+        - pylone_sc_link_capsule_3
+        - pylone_sc_link_capsule_4
+        - pylone_sc_link_capsule_5
+        - pylone_base_link_0
+        # 5 x 5 x 1 m box below the ground (top at z = 0).
+        - ground_box_link_0
+        # Pairs added to the matrix above, "first, second": self collision.
+        # extra_collision_pairs:
+        # - gripper_right_pal_atc_sc_link_capsule_0, arm_right_3_link_sc_capsule_0
+        collision_distance: 0.05
+        joint_shrink_range: 0.95
+        n_threads: 4
+        solver_iters: 25
+        qp_iters: 25
+        use_line_search: true
+        callbacks: true
+        w_robot_effort: [200.0, 200.0, 200.0, 200.0, 200.0, 200.0, 200.0]
+        w_robot_velocity: [0.01, 0.01, 0.01, 0.01, 0.01, 0.01, 0.01]
+        running_w_robot_configuration: [10.0, 10.0, 10.0, 10.0, 10.0, 10.0, 10.0]
+        running_w_frame_rotation: [0.0, 0.0, 0.0]
+        running_w_frame_translation: [0.0, 0.0, 0.0]
+        terminal_w_robot_configuration: [0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1]
+        terminal_w_frame_rotation: [40000.0, 40000.0, 40000.0]
+        terminal_w_frame_translation: [1000.0, 1000.0, 1000.0]
+      grasp_generator:
+        linear_vel: 0.1
+        linear_acc: 0.07
+        linear_jerk: 1.0
+        ik_iterations: 60
+        ik_tolerance: 1.0e-5
+      metal_deburring_generator:
+        force_gain_ramp_time: 2.0
+        position_gain_ramp_time: 2.0
+        release_backoff_distance: 0.03  # [m] backed off from the measured pose once released
+        release_backoff_time: 3.0  # [s] slow free-space backoff (1 cm/s average)
+        contact_force: 1.0
+        deburring_time: 3.0
+        deburring_force: 15.0
+        force_rate_up: 2.5
+        force_rate_down: 1.5
+        release_hold_time: 0.5
+        settle_time: 1.0
+    # Weights below are those used by the MPC controlling the robot.
+    weights:
+      schedule:
+        interpolation_time: 2.0
+      follow_joint_trajectory:
+        w_robot_configuration: [30.0, 40.0, 40.0, 20.0, 10.2, 25.0, 10.0]            # first guess only
+        w_robot_velocity: [0.2, 0.2, 0.2, 0.01, 0.01, 0.05, 0.05]
+        w_robot_acceleration: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+        w_robot_effort: [0.009, 0.009, 0.09, 0.09, 0.09, 0.09, 0.09]
+        w_frame_rotation: [20.0, 20.0, 20.0]
+        w_frame_translation: [40.0, 40.0, 40.0]
+        w_desired_force: [0.0, 0.0, 0.0]
+        w_collision_avoidance: 0.0
+      insert_retract_tool:
+        w_robot_configuration: [0.01, 0.01, 0.01, 0.01, 0.01, 0.01, 0.01]
+        w_robot_velocity: [0.05, 0.05, 0.05, 0.05, 0.05, 0.05, 0.05]
+        w_robot_acceleration: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+        w_robot_effort: [0.012, 0.012, 0.12, 0.12, 0.12, 0.12, 0.12]
+        w_frame_rotation: [200.0, 200.0, 200.0]
+        w_frame_translation: [400.0, 400.0, 400.0]
+        w_desired_force: [0.0, 0.0, 0.0]
+        w_collision_avoidance: 0.0
+      deburring_motion:
+        w_robot_configuration: [0.01, 0.01, 0.01, 0.01, 0.01, 0.01, 0.01]
+        w_robot_velocity: [0.05, 0.05, 0.05, 0.05, 0.05, 0.05, 0.05]
+        w_robot_acceleration: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+        w_robot_effort: [0.012, 0.012, 0.12, 0.12, 0.12, 0.12, 0.12]
+        w_frame_rotation: [200.0, 200.0, 200.0]
+        w_frame_translation: [400.0, 400.0, 400.0]
+        w_desired_force: [0.00001, 0.00001, 0.00001]
+        w_collision_avoidance: 0.0

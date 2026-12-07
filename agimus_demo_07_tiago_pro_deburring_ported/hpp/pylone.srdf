@@ -1,0 +1,12 @@
+<?xml version="1.0" ?>
+<robot name="pylone">
+	<!-- Only the hole of the fixed demo (agimus_demo_07_fixed_tiago_pro_deburring/hpp/pylone.srdf), same clearance. -->
+	<!-- Offset +0.008 m along global Z (base_link), expressed in pylone_link using the
+	     pylone orientation from config/pylone_pose.yaml (quat 0.007251 0.001661 -0.758931 0.651128):
+	     R^T * (0, 0, 0.008) = (-0.0001, 0.0001, 0.0080). Original position: 0.000 -0.213 0.000. -->
+	<handle name="hole_right_25" clearance="0.03">
+		<position xyz="-0.0001 -0.2129 0.0080" xyzw="0.000 0.000 0.707 0.707"/>
+		<link name="pylone_link"/>
+		<mask>1 1 1 0 1 1</mask>
+	</handle>
+</robot>

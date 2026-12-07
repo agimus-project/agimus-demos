@@ -1,0 +1,98 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Environment description for the agimus_controller.
+  Publishes the pylone with simplified capsule collision links (_sc) so the MPC
+  can compute ResidualDistanceCollision against the pylone geometry.
+
+  Args:
+    with_sc       — include _sc collision links (default: false)
+    pylone_x/y/z  — pylone position in world frame (m)
+    pylone_roll/pitch/yaw — pylone orientation in world frame (rad)
+-->
+<robot name="environment" xmlns:xacro="http://www.ros.org/wiki/xacro">
+
+  <xacro:arg name="with_sc"        default="false"/>
+  <xacro:arg name="with_ground_box" default="false"/>
+  <xacro:arg name="pylone_x"       default="1.5"/>
+  <xacro:arg name="pylone_y"       default="0.0"/>
+  <xacro:arg name="pylone_z"       default="1.03"/>
+  <xacro:arg name="pylone_roll"    default="0.0"/>
+  <xacro:arg name="pylone_pitch"   default="0.0"/>
+  <xacro:arg name="pylone_yaw"     default="0.0"/>
+
+  <link name="world"/>
+
+  <xacro:include filename="$(find agimus_demo_07_tiago_pro_deburring_ported)/urdf/pylone.urdf.xacro"/>
+
+  <joint name="world_to_pylone" type="fixed">
+    <parent link="world"/>
+    <child link="pylone_link"/>
+    <origin xyz="$(arg pylone_x) $(arg pylone_y) $(arg pylone_z)"
+            rpy="$(arg pylone_roll) $(arg pylone_pitch) $(arg pylone_yaw)"/>
+  </joint>
+
+  <!-- Simplified collision box of the TIAGo base (tiago_base_sc_link_0), for
+       the arm and tool capsules. The base does not move and `world` is the
+       robot `base_footprint`. Based on the top collision box of `base_link`
+       (0.717 x 0.497, centred; top at 0.0762 + 0.18925 + 0.0845 / 2 = 0.3077 m),
+       extended down to the ground, then inflated as a safety margin:
+       +0.28 m in X and Y (+0.14 m per side, still centred) and +0.14 m in Z
+       (top raised, bottom stays on the ground) -> 0.997 x 0.777 x 0.4477 m. -->
+  <xacro:if value="${'$(arg with_sc)' == 'true'}">
+    <xacro:property name="tiago_base_size_x" value="${0.717 + 0.28}"/>
+    <xacro:property name="tiago_base_size_y" value="${0.497 + 0.28}"/>
+    <xacro:property name="tiago_base_top_z" value="${0.0762 + 0.18925 + 0.0845 / 2 + 0.14}"/>
+    <link name="tiago_base_sc_link">
+      <collision>
+        <origin xyz="0 0 ${tiago_base_top_z / 2}" rpy="0 0 0"/>
+        <geometry><box size="${tiago_base_size_x} ${tiago_base_size_y} ${tiago_base_top_z}"/></geometry>
+      </collision>
+    </link>
+    <joint name="world_to_tiago_base_sc" type="fixed">
+      <parent link="world"/>
+      <child link="tiago_base_sc_link"/>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+    </joint>
+
+    <!-- Simplified capsule of the TIAGo torso (tiago_torso_sc_link_capsule_0),
+         torso_lift_joint at 0 as in HPP / the smoother / the MPC. Fitted on the
+         torso meshes, then hand-tuned (R=146.8mm, L=687.0mm). -->
+    <link name="tiago_torso_sc_link">
+      <collision>
+        <origin xyz="-0.021 0 -0.074" rpy="0 0 0"/>
+        <geometry><cylinder radius="0.1468" length="0.687"/></geometry>
+      </collision>
+      <collision>
+        <origin xyz="-0.021 0 0.2695" rpy="0 0 0"/>
+        <geometry><sphere radius="0.1468"/></geometry>
+      </collision>
+      <collision>
+        <origin xyz="-0.021 0 -0.4175" rpy="0 0 0"/>
+        <geometry><sphere radius="0.1468"/></geometry>
+      </collision>
+    </link>
+    <joint name="world_to_tiago_torso_sc" type="fixed">
+      <parent link="world"/>
+      <child link="tiago_torso_sc_link"/>
+      <origin xyz="-0.0056 0 0.6091" rpy="0 0 0"/>
+    </joint>
+  </xacro:if>
+
+  <!-- Big box under the ground (ground_box_link_0), 5 x 5 x 1 m, centred on
+       `world` (robot base_footprint) in X/Y, its top face at the ground level
+       (z = 0). Used by the OCP smoother to keep the arm above the ground. -->
+  <xacro:if value="${'$(arg with_ground_box)' == 'true'}">
+    <link name="ground_box_link">
+      <collision>
+        <origin xyz="0 0 -0.5" rpy="0 0 0"/>
+        <geometry><box size="5.0 5.0 1.0"/></geometry>
+      </collision>
+    </link>
+    <joint name="world_to_ground_box" type="fixed">
+      <parent link="world"/>
+      <child link="ground_box_link"/>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+    </joint>
+  </xacro:if>
+
+</robot>

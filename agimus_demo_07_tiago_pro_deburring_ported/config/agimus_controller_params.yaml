@@ -1,0 +1,53 @@
+---
+# MPC parameters of the TIAGo Pro deburring demo (fixed base, right arm).
+# State space: nq = 7, nv = 7. The LFC commands the 7 joints of the right arm
+# and the MPC optimizes all of them (as in the fixed demo), no joint is locked.
+
+agimus_controller_node:
+  ros__parameters:
+    rate: 100.0  # MPC solve rate (Hz).
+    free_flyer: false
+    collision_as_capsule: true  # Approximate collision geometry as capsules.
+    self_collision: false  # No self-collision pairs: the MPC has no collision constraints.
+    publish_buffer_size: true  # Waited for by the deburring path planner.
+    publish_debug_data: true  # Publish OCP debug data.
+    constant_delay: false  # Unstable on the robot, use apply_knot instead.
+    apply_knot: 0  # Publish OCP knot k instead of knot 0 to compensate ~k*dt of delay (0 = off).
+    trajectory_buffer: standard  # Buffer strategy: "standard" (FIFO) or "constant" (hold latest, teleop).
+    warm_start_gating:
+      # Do not warm start the next solve with a failed solution (KKT above
+      # max_kkt): shift the last accepted solution again instead.
+      enabled: true
+      max_kkt: 0.01  # 10x the termination tolerance
+    contact_release:
+      # When the planner releases the force (force reference 0, force weight
+      # still up), switch the contact model off as soon as the measured force
+      # stays below force_threshold for hold_time, not when the force weight
+      # reaches 0. Entering the contact is unchanged.
+      enabled: true
+      force_threshold: 1.0  # [N]
+      hold_time: 0.05  # [s]
+    ocp:
+      dt: 0.01  # OCP time step (s).
+      horizon_size: 10  # OCP horizon length (nodes); kept under the 10 ms solve budget.
+      dt_factor_n_seq:
+        n_steps: [9, 1]  # Node spacing schedule.
+        factors: [1, 3]
+      armature: [0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1]  # Per-joint armature added to the rotor inertia.
+      max_qp_iter: 25  # Max QP iterations per solver iteration.
+      max_iter: 20  # Max solver iterations.
+      n_threads: 8  # Solver threads.
+      max_solve_time: 0.015  # Max solve time (s) before the solver gives up.
+      termination_tolerance: 0.001  # Solver convergence tolerance.
+      activate_callback: false  # Enable solver iteration callbacks.
+      effector_frame_name: gripper_right_tool_holder  # End-effector frame tracked by the OCP.
+      definition_yaml_file: package://agimus_demo_07_tiago_pro_deburring_ported/config/ocp_definition_file.yaml  # OCP cost/constraint definition file.
+    robot_attachment_frame: universe  # Frame attaching the robot to the environment model.
+    # The MPC has no collision constraints (see ocp_definition_file.yaml).
+    # Collision avoidance is handled by HPP and the OCP smoother of the planner.
+    # collision_pairs_names cannot be empty (an empty array is not a valid ROS 2
+    # Humble parameter), so it holds one placeholder pair used by no residual.
+    collision_pairs_names: [cp_placeholder]
+    cp_placeholder:
+      first: arm_right_7_link_sc_capsule_0
+      second: pylone_sc_link_capsule_0
