@@ -20,6 +20,7 @@ Usage (see mujoco_smoketest.launch.py): runs alongside robot_state_publisher;
 exits once the model is published (transient_local keeps it available to the
 late-joining plugin subscriber).
 """
+
 import re
 import sys
 import xml.etree.ElementTree as ET
@@ -34,11 +35,15 @@ from std_msgs.msg import String
 _PACKAGE_URI = re.compile(r"package://([^/]+)/")
 
 
-def urdf_to_mjcf(urdf: str, discard_visual: bool = True, add_motors: bool = True) -> str:
+def urdf_to_mjcf(
+    urdf: str, discard_visual: bool = True, add_motors: bool = True
+) -> str:
     """URDF string -> MJCF string, by default with a torque motor on every non-fixed joint
     and no visual geoms (what the simulation needs). view_mujoco.py keeps the visuals and
     skips the motors."""
-    urdf = _PACKAGE_URI.sub(lambda m: get_package_share_directory(m.group(1)) + "/", urdf)
+    urdf = _PACKAGE_URI.sub(
+        lambda m: get_package_share_directory(m.group(1)) + "/", urdf
+    )
 
     root = ET.fromstring(urdf)
     for mj in root.findall("mujoco"):
@@ -48,7 +53,9 @@ def urdf_to_mjcf(urdf: str, discard_visual: bool = True, add_motors: bool = True
         if joint.get("type") in ("revolute", "prismatic", "continuous"):
             limit = joint.find("limit")
             effort_limit[joint.get("name")] = (
-                float(limit.get("effort")) if limit is not None and limit.get("effort") else 0.0
+                float(limit.get("effort"))
+                if limit is not None and limit.get("effort")
+                else 0.0
             )
     # Native URDF import knobs: keep every link a body (fusestatic off, so
     # frames such as the tool holder stay addressable), and let MuJoCo fix
@@ -63,7 +70,7 @@ def urdf_to_mjcf(urdf: str, discard_visual: bool = True, add_motors: bool = True
     )
 
     spec = mujoco.MjSpec.from_string(ET.tostring(root, encoding="unicode"))
-    for name, effort in (effort_limit.items() if add_motors else ()):
+    for name, effort in effort_limit.items() if add_motors else ():
         act = spec.add_actuator()
         act.name = name
         act.target = name
@@ -99,7 +106,9 @@ class MjcfPublisher(Node):
             self.get_logger().fatal(f"URDF -> MJCF conversion failed: {e}")
             sys.exit(1)
         self._pub.publish(String(data=mjcf))
-        self.get_logger().info(f"Published MJCF ({len(mjcf)} bytes) on /mujoco_robot_description")
+        self.get_logger().info(
+            f"Published MJCF ({len(mjcf)} bytes) on /mujoco_robot_description"
+        )
         self.done = True
 
 

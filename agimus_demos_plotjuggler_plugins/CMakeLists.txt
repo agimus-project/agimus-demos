@@ -14,12 +14,7 @@ find_package(rclcpp REQUIRED)
 find_package(sensor_msgs REQUIRED)
 find_package(std_msgs REQUIRED)
 # Concurrent and Svg are interface dependencies of plotjuggler_base.
-find_package(
-  Qt5 REQUIRED
-  COMPONENTS Concurrent
-             Svg
-             Widgets
-             Xml)
+find_package(Qt5 REQUIRED COMPONENTS Concurrent Svg Widgets Xml)
 
 # State layout, reference matching and prediction bookkeeping, without Qt so
 # that they can be unit tested.
@@ -37,9 +32,8 @@ target_link_libraries(
 # plugin folders, hence the dedicated folder.
 set(CMAKE_AUTOMOC ON)
 add_library(
-  ${PROJECT_NAME} SHARED
-  src/mpc_tails_streamer.cpp
-  include/${PROJECT_NAME}/mpc_tails_streamer.hpp)
+  ${PROJECT_NAME} SHARED src/mpc_tails_streamer.cpp
+                         include/${PROJECT_NAME}/mpc_tails_streamer.hpp)
 target_link_libraries(
   ${PROJECT_NAME}
   ${PROJECT_NAME}_core

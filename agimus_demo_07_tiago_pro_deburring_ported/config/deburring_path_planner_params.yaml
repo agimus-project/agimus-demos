@@ -55,7 +55,7 @@ deburring_path_planner_node:
     generators_params:
       # trajectory_smoother is set at the launch file level
       use_precomputed_trajectories: $(var use_precomputed_trajectories)
-      precomputed_trajectories_path: /home/kwojciecho/Documents/tiago_pro_nix/src/vcs_tiago_pro/agimus-demos/agimus_demo_07_tiago_pro_deburring_ported/precomputed_trajectories 
+      precomputed_trajectories_path: /home/kwojciecho/Documents/tiago_pro_nix/src/vcs_tiago_pro/agimus-demos/agimus_demo_07_tiago_pro_deburring_ported/precomputed_trajectories
       # precomputed_replay_speed_scale is set at the launch file level
       hpp_generator:
         robot_srdf_path: $(find-pkg-share agimus_demo_07_tiago_pro_deburring_ported)/hpp/tiago_pro.srdf

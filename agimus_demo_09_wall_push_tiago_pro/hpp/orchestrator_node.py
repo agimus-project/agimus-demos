@@ -27,7 +27,9 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import rclpy
 from orchestrator import Orchestrator
 
-_DEFAULT_URDF = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "urdf", "tiago_pro.urdf")
+_DEFAULT_URDF = os.path.join(
+    os.path.dirname(os.path.abspath(__file__)), "..", "urdf", "tiago_pro.urdf"
+)
 
 _parser = argparse.ArgumentParser(description="Wall-push HPP orchestrator")
 _parser.add_argument(
@@ -63,7 +65,9 @@ def _startup(o) -> None:
     except Exception as e:  # noqa: BLE001
         print(f"\n!! init_viewer failed: {e}")
     if not synced:
-        print("\n!! plan() skipped: q_init was not synced from the robot (it would plan from the yaml tuck pose).")
+        print(
+            "\n!! plan() skipped: q_init was not synced from the robot (it would plan from the yaml tuck pose)."
+        )
         print("   Fix the connection, then: o.sync_from_robot(); o.plan()")
         return
     try:

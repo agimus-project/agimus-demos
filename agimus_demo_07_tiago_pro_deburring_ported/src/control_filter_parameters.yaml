@@ -3,35 +3,33 @@ control_filter:
   rate_hz:
     type: double
     default_value: 500.0
-    description: Rate [Hz] of the filter loop. Each cycle filters the last raw
-      MPC command (zero order hold) and publishes it. The sample time of the
-      filter is the nominal 1 / rate_hz, as libfranka uses its fixed 1 ms.
+    description: Rate [Hz] of the filter loop. Each cycle filters the last raw MPC command
+      (zero order hold) and publishes it. The sample time of the filter is the nominal 1 /
+      rate_hz, as libfranka uses its fixed 1 ms.
     read_only: true
     validation:
       gt<>: [0.0]
   cutoff_frequency_hz:
     type: double
     default_value: 250.0
-    description: Cutoff frequency [Hz] of the first order low-pass filter
-      (franka::lowpassFilter). At or above max_cutoff_frequency_hz the filter
-      is bypassed, as in libfranka (kMaxCutoffFrequency).
+    description: Cutoff frequency [Hz] of the first order low-pass filter (franka::lowpassFilter).
+      At or above max_cutoff_frequency_hz the filter is bypassed, as in libfranka (kMaxCutoffFrequency).
     read_only: true
     validation:
       gt<>: [0.0]
   max_cutoff_frequency_hz:
     type: double
     default_value: 1000.0
-    description: Cutoff frequency [Hz] from which the commands are passed
-      through unfiltered (franka::kMaxCutoffFrequency).
+    description: Cutoff frequency [Hz] from which the commands are passed through unfiltered
+      (franka::kMaxCutoffFrequency).
     read_only: true
     validation:
       gt<>: [0.0]
   input_timeout:
     type: double
     default_value: 0.1
-    description: Time [s] without a new raw command after which the node stops
-      publishing (the LFC then holds the last published command, as it does
-      when the MPC stops).
+    description: Time [s] without a new raw command after which the node stops publishing
+      (the LFC then holds the last published command, as it does when the MPC stops).
     read_only: true
     validation:
       gt<>: [0.0]
@@ -49,64 +47,61 @@ control_filter:
     initial_state:
       type: bool
       default_value: true
-      description: Filter the joint positions and velocities of the reference
-        state (initial_state). Its stamps are always kept, the LFC uses them to
-        detect a new MPC solution. next_states are never filtered.
+      description: Filter the joint positions and velocities of the reference state (initial_state).
+        Its stamps are always kept, the LFC uses them to detect a new MPC solution. next_states
+        are never filtered.
       read_only: true
     contact_wrench:
       type: bool
       default_value: true
-      description: Filter the wrenches of the reference contacts
-        (initial_state.contacts, force setpoint of the LFC force channel).
+      description: Filter the wrenches of the reference contacts (initial_state.contacts,
+        force setpoint of the LFC force channel).
       read_only: true
   realtime:
     enable:
       type: bool
       default_value: true
-      description: Best effort real time configuration of the filter loop
-        thread (SCHED_FIFO, memory locking, CPU affinity, CPU DMA latency).
-        Each step falls back with a warning when not permitted. The loop always
-        runs in its own thread on absolute CLOCK_MONOTONIC deadlines, except
-        with use_sim_time (ROS timer on the simulation clock).
+      description: Best effort real time configuration of the filter loop thread (SCHED_FIFO,
+        memory locking, CPU affinity, CPU DMA latency). Each step falls back with a warning
+        when not permitted. The loop always runs in its own thread on absolute CLOCK_MONOTONIC
+        deadlines, except with use_sim_time (ROS timer on the simulation clock).
       read_only: true
     priority:
       type: int
       default_value: 80
-      description: SCHED_FIFO priority of the loop thread. Needs rtprio in
-        /etc/security/limits.conf (or CAP_SYS_NICE). Otherwise the thread
-        falls back to nice -20 (needs the nice limit), else to the default
-        scheduling.
+      description: SCHED_FIFO priority of the loop thread. Needs rtprio in /etc/security/limits.conf
+        (or CAP_SYS_NICE). Otherwise the thread falls back to nice -20 (needs the nice limit),
+        else to the default scheduling.
       read_only: true
       validation:
         bounds<>: [1, 99]
     cpu:
       type: int
       default_value: -1
-      description: CPU core the loop thread is pinned to, -1 for none. Best
-        with a core isolated with isolcpus / nohz_full.
+      description: CPU core the loop thread is pinned to, -1 for none. Best with a core isolated
+        with isolcpus / nohz_full.
       read_only: true
       validation:
         gt_eq<>: [-1]
     lock_memory:
       type: bool
       default_value: true
-      description: Lock the process memory (mlockall) and disable heap trimming
-        to avoid page faults in the loop. Skipped when the memlock limit is
-        not unlimited, as mlockall(MCL_FUTURE) would then make later
-        allocations (DDS) fail.
+      description: Lock the process memory (mlockall) and disable heap trimming to avoid page
+        faults in the loop. Skipped when the memlock limit is not unlimited, as mlockall(MCL_FUTURE)
+        would then make later allocations (DDS) fail.
       read_only: true
     cpu_dma_latency:
       type: bool
       default_value: true
-      description: Hold /dev/cpu_dma_latency at 0 us while the node runs, which
-        keeps the CPUs out of deep C-states (lower wake-up latency, higher
-        power). Needs write access to /dev/cpu_dma_latency.
+      description: Hold /dev/cpu_dma_latency at 0 us while the node runs, which keeps the
+        CPUs out of deep C-states (lower wake-up latency, higher power). Needs write access
+        to /dev/cpu_dma_latency.
       read_only: true
     stats_period:
       type: double
       default_value: 10.0
-      description: Period [s] of the loop timing report (wake-up latency,
-        execution time, overruns), 0 to disable. Overruns are always reported.
+      description: Period [s] of the loop timing report (wake-up latency, execution time,
+        overruns), 0 to disable. Overruns are always reported.
       read_only: true
       validation:
         gt_eq<>: [0.0]

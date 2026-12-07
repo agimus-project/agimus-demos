@@ -27,7 +27,9 @@ _DEFAULT_OUTPUT = Path(__file__).resolve().parent.parent / "urdf" / "tiago_pro.u
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--output", "-o", default=str(_DEFAULT_OUTPUT))
-    parser.add_argument("--timeout", type=float, default=20.0, help="seconds to wait for the topic")
+    parser.add_argument(
+        "--timeout", type=float, default=20.0, help="seconds to wait for the topic"
+    )
     parsed, ros_args = parser.parse_known_args()
 
     rclpy.init(args=ros_args)
@@ -45,7 +47,9 @@ def main() -> int:
     while not received and time.time() < deadline:
         rclpy.spin_once(node, timeout_sec=0.1)
     if not received:
-        node.get_logger().error(f"No /robot_description after {parsed.timeout}s -- right ROS_DOMAIN_ID / network?")
+        node.get_logger().error(
+            f"No /robot_description after {parsed.timeout}s -- right ROS_DOMAIN_ID / network?"
+        )
         return 1
 
     out = Path(parsed.output)

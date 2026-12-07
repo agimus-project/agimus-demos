@@ -71,7 +71,9 @@ class TiagoGraspPathGenerator(GenericTrajectoryGenerator):
         for s in progress[1:]:
             T = interpolate_se3(T0, T_final, float(s))
             q = self._ik.solve(T, q, q_ref=(1.0 - s) * q0 + s * q_end)
-            line_error = float(np.linalg.norm(self._ik.fk(q).translation - T.translation))
+            line_error = float(
+                np.linalg.norm(self._ik.fk(q).translation - T.translation)
+            )
             self.max_line_error = max(self.max_line_error, line_error)
             configurations.append(q)
             poses.append(T)

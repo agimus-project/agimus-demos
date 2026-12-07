@@ -40,7 +40,12 @@ def generate_launch_description():
                 FindExecutable(name="xacro"),
                 " ",
                 PathJoinSubstitution(
-                    [FindPackageShare(PKG), "urdf", "mujoco_smoketest", "arm.urdf.xacro"]
+                    [
+                        FindPackageShare(PKG),
+                        "urdf",
+                        "mujoco_smoketest",
+                        "arm.urdf.xacro",
+                    ]
                 ),
             ]
         ),
@@ -71,9 +76,7 @@ def generate_launch_description():
     mjcf_publisher_node = ExecuteProcess(
         cmd=[
             "python3",
-            PathJoinSubstitution(
-                [FindPackageShare(PKG), "scripts", "publish_mjcf.py"]
-            ),
+            PathJoinSubstitution([FindPackageShare(PKG), "scripts", "publish_mjcf.py"]),
         ],
         output="screen",
     )
@@ -103,7 +106,9 @@ def generate_launch_description():
 
     joint_state_broadcaster_spawner = generate_controllers_spawner_launch_description(
         controller_names=["joint_state_broadcaster"],
-        controller_params_files=[PathJoinSubstitution([CFG, "joint_state_broadcaster.yaml"])],
+        controller_params_files=[
+            PathJoinSubstitution([CFG, "joint_state_broadcaster.yaml"])
+        ],
         extra_spawner_args=["--controller-manager-timeout", "30"],
     )
     lfc_controllers_spawner = generate_controllers_spawner_launch_description(

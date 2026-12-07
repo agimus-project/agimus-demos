@@ -19,7 +19,9 @@ PKG = "agimus_demo_07_tiago_pro_deburring_ported"
 
 
 def environment_xacro_path() -> str:
-    return os.path.join(get_package_share_directory(PKG), "urdf", "environment.urdf.xacro")
+    return os.path.join(
+        get_package_share_directory(PKG), "urdf", "environment.urdf.xacro"
+    )
 
 
 def generate_ocp_environment_description(T_pylone: pin.SE3) -> str:
@@ -49,7 +51,5 @@ def generate_ocp_environment_description(T_pylone: pin.SE3) -> str:
     ]
     result = subprocess.run(cmd, capture_output=True, text=True)
     if result.returncode != 0:
-        raise RuntimeError(
-            f"xacro failed ({' '.join(cmd)}):\n{result.stderr.strip()}"
-        )
+        raise RuntimeError(f"xacro failed ({' '.join(cmd)}):\n{result.stderr.strip()}")
     return result.stdout

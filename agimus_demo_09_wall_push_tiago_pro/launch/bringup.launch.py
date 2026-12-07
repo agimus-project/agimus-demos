@@ -215,7 +215,12 @@ def launch_setup(
             "HPP orchestrator",
             "-e",
             "bash -c 'python3 "
-            + os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "hpp", "orchestrator_node.py")
+            + os.path.join(
+                os.path.dirname(os.path.abspath(__file__)),
+                "..",
+                "hpp",
+                "orchestrator_node.py",
+            )
             + "'",
         ],
         output="screen",

@@ -140,8 +140,7 @@ def launch_setup(
         package="plotjuggler",
         executable="plotjuggler",
         name="plotjuggler_node",
-        arguments=plotjuggler_layout_args
-        + ["--nosplash", "--start_streamer", "ros2"],
+        arguments=plotjuggler_layout_args + ["--nosplash", "--start_streamer", "ros2"],
         output="screen",
         condition=IfCondition(use_plotjuggler),
     )

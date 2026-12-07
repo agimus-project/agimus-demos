@@ -72,8 +72,7 @@ def _iter_bag(bag: Path):
         con = sqlite3.connect(f"file:{db3[0]}?mode=ro", uri=True)
         try:
             names = {
-                tid: name
-                for tid, name in con.execute("SELECT id, name FROM topics")
+                tid: name for tid, name in con.execute("SELECT id, name FROM topics")
             }
             for tid, t_ns, data in con.execute(
                 "SELECT topic_id, timestamp, data FROM messages ORDER BY timestamp"
@@ -119,7 +118,10 @@ def _ee_force_z(mpc_msg, frame):
 
 
 def load(bag: Path, frame: str):
-    log = {k: [] for k in ("t_f", "f_meas", "active", "t_dq", "dq", "t_u", "u", "t_des", "f_des")}
+    log = {
+        k: []
+        for k in ("t_f", "f_meas", "active", "t_dq", "dq", "t_u", "u", "t_des", "f_des")
+    }
     t_start = None
     for topic, m, t_ns in _iter_bag(bag):
         if t_start is None:
@@ -167,12 +169,16 @@ def _shade_active(ax, t, active):
 
 
 def main():
-    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     p.add_argument("bag", type=Path)
     p.add_argument("--out", default=None, help="output PNG (default: <bag>.png)")
     p.add_argument("--force-frame", default=FT_FRAME_DEFAULT)
     p.add_argument(
-        "--f-max", type=float, default=20.0,
+        "--f-max",
+        type=float,
+        default=20.0,
         help="force box-constraint ceiling to draw as ±lines (ocp_definition_file.yaml running_model.force_ub)",
     )
     p.add_argument("--t0", type=float, default=None, help="crop start (s)")
@@ -190,12 +196,16 @@ def main():
 
     out = args.out or str(args.bag.parent / f"{args.bag.name}.png")
     lo = args.t0 if args.t0 is not None else 0.0
-    hi = args.t1 if args.t1 is not None else max(d["t_f"][-1], d["t_u"][-1] if len(d["t_u"]) else 0)
+    hi = (
+        args.t1
+        if args.t1 is not None
+        else max(d["t_f"][-1], d["t_u"][-1] if len(d["t_u"]) else 0)
+    )
 
     # steady-state force = mean of the last 20% of the in-window samples
     m = (d["t_f"] >= lo) & (d["t_f"] <= hi)
     fw = d["f_meas"][m]
-    steady = float(np.mean(fw[-max(1, len(fw) // 5):])) if len(fw) else float("nan")
+    steady = float(np.mean(fw[-max(1, len(fw) // 5) :])) if len(fw) else float("nan")
     peak = fw[np.argmax(np.abs(fw))] if len(fw) else float("nan")
     print(
         f"f_z: final {fw[-1]:.2f} N | steady (last 20%) {steady:.2f} N | "
@@ -209,12 +219,23 @@ def main():
     ax[0].plot(d["t_f"], d["f_meas"], lw=1.0, label="measured (filtered)")
     for s in (+1, -1):
         ax[0].axhline(
-            s * args.f_max, color="r", ls="--", lw=1.0,
+            s * args.f_max,
+            color="r",
+            ls="--",
+            lw=1.0,
             label="±f_max (box constraint)" if s == 1 else None,
         )
     if len(d["t_des"]) and np.any(np.abs(d["f_des"]) > 1e-6):
         # only relevant on old setpoint-tracking bags — this design has f_des≡0
-        ax[0].step(d["t_des"], d["f_des"], where="post", color="0.4", ls=":", lw=1.0, label="f_des (legacy)")
+        ax[0].step(
+            d["t_des"],
+            d["f_des"],
+            where="post",
+            color="0.4",
+            ls=":",
+            lw=1.0,
+            label="f_des (legacy)",
+        )
     ax[0].set_ylabel("f_z  (N)")
     ax[0].legend(loc="upper left")
     ax[0].set_title(

@@ -22,7 +22,10 @@ def resample(trajectory: npt.ArrayLike, n_samples: int) -> npt.ArrayLike:
     old_times = np.linspace(0.0, 1.0, trajectory.shape[0])
     new_times = np.linspace(0.0, 1.0, n_samples)
     return np.column_stack(
-        [np.interp(new_times, old_times, trajectory[:, i]) for i in range(trajectory.shape[1])]
+        [
+            np.interp(new_times, old_times, trajectory[:, i])
+            for i in range(trajectory.shape[1])
+        ]
     )
 
 
@@ -60,7 +63,11 @@ class TiagoTrajectoryOptimizer(TrajecotryOptimizer):
             p = copy.deepcopy(self._terminal_wpt if is_terminal else self._running_wpt)
             p.point.robot_configuration = q
             pin.framesForwardKinematics(self._robot_model, self._robot_data, q)
-            T_ee = T_final if is_terminal else self._robot_data.oMf[self._ee_tool_frame_pin]
+            T_ee = (
+                T_final
+                if is_terminal
+                else self._robot_data.oMf[self._ee_tool_frame_pin]
+            )
             p.point.end_effector_poses[self._ee_tool_frame] = T_ee
             return p
 
@@ -71,7 +78,9 @@ class TiagoTrajectoryOptimizer(TrajecotryOptimizer):
             ]
         )
         # Constraint names come from OCPSmoother._generate_ocp_config().
-        constraints = self._ocp.problem.terminalModel.differential.constraints.constraints
+        constraints = (
+            self._ocp.problem.terminalModel.differential.constraints.constraints
+        )
         constraints["ee_placement"].constraint.residual.reference = T_final.translation
         constraints["ee_rotation"].constraint.residual.reference = T_final.rotation
 
@@ -120,16 +129,30 @@ class TiagoOCPSmoother(OCPSmoother):
     `self_collision_{i}` (after `collision_{i}` of the matrix).
     """
 
-    def __init__(self, *, extra_collision_pairs: list[tuple[str, str]] = (), **kwargs) -> None:
+    def __init__(
+        self, *, extra_collision_pairs: list[tuple[str, str]] = (), **kwargs
+    ) -> None:
         self._extra_collision_pairs = list(extra_collision_pairs)
         super().__init__(**kwargs)
 
-    def _generate_ocp_config(self, robot_model, running_costs, terminal_costs,
-                             robot_collision_links, environment_links,
-                             collision_distance, joint_shrink_range):
+    def _generate_ocp_config(
+        self,
+        robot_model,
+        running_costs,
+        terminal_costs,
+        robot_collision_links,
+        environment_links,
+        collision_distance,
+        joint_shrink_range,
+    ):
         path = super()._generate_ocp_config(
-            robot_model, running_costs, terminal_costs, robot_collision_links,
-            environment_links, collision_distance, joint_shrink_range,
+            robot_model,
+            running_costs,
+            terminal_costs,
+            robot_collision_links,
+            environment_links,
+            collision_distance,
+            joint_shrink_range,
         )
         if not self._extra_collision_pairs:
             return path

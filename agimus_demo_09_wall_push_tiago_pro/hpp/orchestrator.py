@@ -25,7 +25,6 @@ import signal
 import subprocess
 import sys
 import glob
-import shutil
 import tempfile
 import time
 import xml.etree.ElementTree as ET
@@ -79,11 +78,20 @@ HANDLE_NAME = _cfg["handle"]["name"]
 LEFT_ARM_TUCK = _cfg["tuck"]["left_arm"]
 RIGHT_ARM_TUCK = _cfg["tuck"]["right_arm"]
 
+
 def _reload_weights():
     """Re-read the MPC weights from hpp_orchestrator_params.yaml into the module
     globals. Called at the top of execute() so tuning the yaml doesn't need an
     orchestrator restart."""
-    global W_Q, W_QDOT, W_QDDOT, W_EFFORT, W_COLLISION, W_FRAME_TRANS, W_FRAME_ROT, W_NULLSPACE_POS
+    global \
+        W_Q, \
+        W_QDOT, \
+        W_QDDOT, \
+        W_EFFORT, \
+        W_COLLISION, \
+        W_FRAME_TRANS, \
+        W_FRAME_ROT, \
+        W_NULLSPACE_POS
     with open(_CFG_FILE) as f:
         w = yaml.safe_load(f)["weights"]
     W_Q = np.array(w["w_q"])
@@ -132,18 +140,18 @@ _SRC_PKG_DIR = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
 _RUNS_DIR = os.path.join(_SRC_PKG_DIR, "plot", "runs")
 _PLOT_SCRIPT = os.path.join(_SRC_PKG_DIR, "plot", "plot_force_profile.py")
 RECORD_TOPICS = [
-    "/mpc_input",           # reference trajectory + target force ramp (ee_inputs[FT].force)
-    "/sensor_with_force",   # measured state + force (contacts[FT].wrench) + contact.active
-    "/sensor",              # 1 kHz raw robot state published by the LFC
-    "/ocp_x0",              # augmented x0 actually fed to the solver
-    "/control",             # commanded feedforward torque + Riccati gain, and
-                            # (since the next_states refactor) xs[k+1] for the
-                            # LFC's u2/u3 reference interpolation -- no longer
-                            # a separate /mpc_x_next topic.
-    "/lfc_debug",           # LFC 1 kHz internals: alpha, q/v_ref, u_ff,
-                            # u_fb raw/filt, u_cmd, force_blend, u_fb_force
-    "/ocp_solve_time",      # OCP solve compute time
-    "/mpc_debug",           # KKT norm, solver iters
+    "/mpc_input",  # reference trajectory + target force ramp (ee_inputs[FT].force)
+    "/sensor_with_force",  # measured state + force (contacts[FT].wrench) + contact.active
+    "/sensor",  # 1 kHz raw robot state published by the LFC
+    "/ocp_x0",  # augmented x0 actually fed to the solver
+    "/control",  # commanded feedforward torque + Riccati gain, and
+    # (since the next_states refactor) xs[k+1] for the
+    # LFC's u2/u3 reference interpolation -- no longer
+    # a separate /mpc_x_next topic.
+    "/lfc_debug",  # LFC 1 kHz internals: alpha, q/v_ref, u_ff,
+    # u_fb raw/filt, u_cmd, force_blend, u_fb_force
+    "/ocp_solve_time",  # OCP solve compute time
+    "/mpc_debug",  # KKT norm, solver iters
 ]
 
 
@@ -269,7 +277,9 @@ class Orchestrator:
         if self._urdf_file:
             with open(self._urdf_file) as _uf:
                 urdf_str = _uf.read()
-            print(f"OFFLINE mode: robot model from {self._urdf_file} (no robot access).")
+            print(
+                f"OFFLINE mode: robot model from {self._urdf_file} (no robot access)."
+            )
         else:
             urdf_str = self._fetch_robot_urdf()
         urdf_str = self._strip_sc_capsules(urdf_str)
@@ -903,8 +913,10 @@ class Orchestrator:
         else:
             linger = self.record_linger if record_linger is None else record_linger
             if bag is not None and linger > 0:
-                print(f"  record: trajectory done — still recording {linger:.0f}s "
-                      f"(Ctrl-C to stop now).")
+                print(
+                    f"  record: trajectory done — still recording {linger:.0f}s "
+                    f"(Ctrl-C to stop now)."
+                )
                 try:
                     time.sleep(linger)
                 except KeyboardInterrupt:
@@ -1037,7 +1049,6 @@ class Orchestrator:
 
     # ── Visualisation ─────────────────────────────────────────────────────────
 
-
     # ── Robot state sync ──────────────────────────────────────────────────────
 
     def sync_from_robot(self, timeout: float = 5.0):
@@ -1166,7 +1177,9 @@ class Orchestrator:
         }
         self._place_pylone()
         self.view(self.q_init)
-        print(f"Viser viewer ready: http://localhost:{port}.  Use o.view(q) or o.play(path).")
+        print(
+            f"Viser viewer ready: http://localhost:{port}.  Use o.view(q) or o.play(path)."
+        )
 
     def _place_pylone(self) -> None:
         """(Re)draw the pylone mesh at the pose stored in q_init. That pose is given in
@@ -1175,8 +1188,13 @@ class Orchestrator:
 
         v = self._viewer
         pi = self._pylone_idx
-        t, qx = self.q_init[pi : pi + 3], self.q_init[pi + 3 : pi + 7]  # xyz, (x, y, z, w)
-        T_base_pyl = pin.SE3(pin.Quaternion(qx[3], qx[0], qx[1], qx[2]).toRotationMatrix(), t)
+        t, qx = (
+            self.q_init[pi : pi + 3],
+            self.q_init[pi + 3 : pi + 7],
+        )  # xyz, (x, y, z, w)
+        T_base_pyl = pin.SE3(
+            pin.Quaternion(qx[3], qx[0], qx[1], qx[2]).toRotationMatrix(), t
+        )
         root = v["urdf"].base_link
         T_root_base = pin.SE3(
             np.array(v["urdf"].get_transform("base_link", root))[:3, :3],

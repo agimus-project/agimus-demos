@@ -201,7 +201,9 @@ class SequencerNode(Node):
             self._switch_controller_cli, request, timeout=10.0
         )
         if not result.ok:
-            raise RuntimeError(f"switch_controllers rejected (+{activate} -{deactivate}).")
+            raise RuntimeError(
+                f"switch_controllers rejected (+{activate} -{deactivate})."
+            )
         self.get_logger().info(f"Controllers switched (+{activate} -{deactivate}).")
 
     def _lfc_downstream_controllers(self) -> list[str]:
@@ -258,7 +260,9 @@ class SequencerNode(Node):
         except RuntimeError as err:
             if require_spindle:
                 raise RuntimeError(f"Spindle controller not activated: {err}") from err
-            self.get_logger().warn(f"Spindle controller not activated (--no-spindle): {err}")
+            self.get_logger().warn(
+                f"Spindle controller not activated (--no-spindle): {err}"
+            )
             return False
         self.set_spindle_speed(0.0)
         return True
@@ -553,7 +557,9 @@ def main(args=None) -> int:
     if cli_args.hole:
         weighted_handles = [(WEIGHTED_HANDLES[0][0], h) for h in cli_args.hole]
     if cli_args.force_weight is not None:
-        weighted_handles = [([cli_args.force_weight] * 3, h) for _, h in weighted_handles]
+        weighted_handles = [
+            ([cli_args.force_weight] * 3, h) for _, h in weighted_handles
+        ]
 
     # The teardown needs ROS after Ctrl+C, so rclpy must not shut down on SIGINT.
     rclpy.init(args=ros_args, signal_handler_options=SignalHandlerOptions.NO)

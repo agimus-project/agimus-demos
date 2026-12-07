@@ -30,5 +30,5 @@ agimus_controller_node:
       effector_frame_name: arm_right_tool_link
       definition_yaml_file: package://agimus_demo_09_wall_push_tiago_pro/config/mujoco_smoketest/ocp_definition_file.yaml
     robot_attachment_frame: universe
-    moving_geometries_names: [""]
-    collision_pairs_names: [""]  # no pairs ([] would be an uninitialized param)
+    moving_geometries_names: ['']
+    collision_pairs_names: ['']  # no pairs ([] would be an uninitialized param)

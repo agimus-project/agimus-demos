@@ -318,7 +318,9 @@ class DeburringWeightsWidget(QWidget):
             group, _, weight = name.rpartition(".")
             groups.setdefault(group, {})[weight] = value
         grid_groups = [g for g, w in groups.items() if g and len(w) > 1]
-        others = {n: v for n, v in values.items() if n.rpartition(".")[0] not in grid_groups}
+        others = {
+            n: v for n, v in values.items() if n.rpartition(".")[0] not in grid_groups
+        }
 
         if others:
             form = QFormLayout()
@@ -339,7 +341,9 @@ class DeburringWeightsWidget(QWidget):
             for col, group in enumerate(grid_groups, start=1):
                 if weight in groups[group]:
                     name = f"{group}.{weight}"
-                    grid.addWidget(self._make_field(name, groups[group][weight]), row, col)
+                    grid.addWidget(
+                        self._make_field(name, groups[group][weight]), row, col
+                    )
         layout.addLayout(grid)
         layout.addStretch(1)
         self._scroll.setWidget(content)
@@ -376,7 +380,9 @@ class DeburringWeightsWidget(QWidget):
         # Not atomic: each parameter is accepted or rejected on its own.
         request = SetParameters.Request(parameters=parameters)
         future = self._set_client.call_async(request)
-        future.add_done_callback(lambda f: self.set_done.emit(self._target, valid, f.result()))
+        future.add_done_callback(
+            lambda f: self.set_done.emit(self._target, valid, f.result())
+        )
 
     def _on_set_done(self, target: str, fields, result) -> None:
         if target != self._target:
@@ -444,7 +450,9 @@ class DeburringWeightsWidget(QWidget):
         if edited:
             header += f"# Not applied edits are not included: {', '.join(edited)}\n"
         # Fully qualified name: required by `ros2 param load` on Humble.
-        text = f"{header}{self._target}:\n  ros__parameters:\n" + self._weights_yaml(indent=2)
+        text = f"{header}{self._target}:\n  ros__parameters:\n" + self._weights_yaml(
+            indent=2
+        )
         try:
             with open(path, "w") as f:
                 f.write(text)
@@ -472,7 +480,9 @@ class DeburringWeightsWidget(QWidget):
                     lines.append(f"{pad}{key}:")
                     lines += dump(value, indent + 1)
                 elif isinstance(value, list):
-                    lines.append(f"{pad}{key}: [{', '.join(repr(float(v)) for v in value)}]")
+                    lines.append(
+                        f"{pad}{key}: [{', '.join(repr(float(v)) for v in value)}]"
+                    )
                 else:
                     lines.append(f"{pad}{key}: {float(value)!r}")
             return lines

@@ -1,3 +1,4 @@
+---
 # Parameters are described in src/control_filter_parameters.yaml.
 # First order low-pass of libfranka (franka::lowpassFilter, applied by
 # libfranka to the commanded torques of the Panda at 1 kHz, 100 Hz cutoff by

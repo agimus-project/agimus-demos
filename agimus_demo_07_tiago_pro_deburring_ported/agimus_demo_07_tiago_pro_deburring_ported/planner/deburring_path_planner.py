@@ -149,7 +149,9 @@ def _scale_force_weights(
         return weights
     weights = copy.copy(weights)
     if scale_forces:
-        weights.w_forces = {k: np.asarray(w) * scale for k, w in weights.w_forces.items()}
+        weights.w_forces = {
+            k: np.asarray(w) * scale for k, w in weights.w_forces.items()
+        }
     if scale_position:
         poses = {}
         for k, w in weights.w_end_effector_poses.items():
@@ -280,8 +282,6 @@ class DeburringPathPlanner(Node):
 
         self._update_params(first_call=True)
 
-
-
         # Subscribers
         self._robot_description_sub = self.create_subscription(
             String, "/robot_description", self._robot_description_cb, _latched_qos()
@@ -315,15 +315,19 @@ class DeburringPathPlanner(Node):
         self._mpc_input_pub = self.create_publisher(
             MpcInput,
             "/mpc_input",
-            qos_profile=QoSProfile(depth=1000, reliability=ReliabilityPolicy.BEST_EFFORT),
+            qos_profile=QoSProfile(
+                depth=1000, reliability=ReliabilityPolicy.BEST_EFFORT
+            ),
         )
         # self._spindle_pub = self.create_publisher(
-            # Float64MultiArray, f"/{self._params.spindle.controller}/commands", 10
+        # Float64MultiArray, f"/{self._params.spindle.controller}/commands", 10
         # )
 
         if self._params.visualization.publish_path:
             self._path_publisher = self.create_publisher(MarkerArray, "hpp_path", 10)
-            self._mpc_target_pose = self.create_publisher(PoseStamped, "target_pose", 10)
+            self._mpc_target_pose = self.create_publisher(
+                PoseStamped, "target_pose", 10
+            )
         else:
             self._path_publisher = None
             self._mpc_target_pose = None
@@ -445,7 +449,9 @@ class DeburringPathPlanner(Node):
             type=Marker.SPHERE,
             action=Marker.ADD,
             scale=Vector3(x=scale, y=scale, z=scale),
-            color=ColorRGBA(**dict(zip("rgba", self._params.visualization.marker_color))),
+            color=ColorRGBA(
+                **dict(zip("rgba", self._params.visualization.marker_color))
+            ),
             lifetime=Duration(seconds=self._params.rate * 1.25).to_msg(),
         )
 
@@ -601,11 +607,15 @@ class DeburringPathPlanner(Node):
         dt = self._params.ocp_dt
 
         joint_time = float(
-            np.max(np.abs(q_end - q_start) / np.asarray(self._params.max_joint_velocity))
+            np.max(
+                np.abs(q_end - q_start) / np.asarray(self._params.max_joint_velocity)
+            )
         )
         pose_time = 0.0
         if generator_name == STAGE_INSERT:
-            linear_vel = max(self._params.generators_params.grasp_generator.linear_vel, 1e-6)
+            linear_vel = max(
+                self._params.generators_params.grasp_generator.linear_vel, 1e-6
+            )
             delta_pose = start_pose.inverse() * end_pose
             pose_time = np.linalg.norm(delta_pose.translation) / linear_vel
         total_time = max(
@@ -629,7 +639,9 @@ class DeburringPathPlanner(Node):
     def _scale_precomputed_trajectory_replay_speed(
         self, trajectory: list[TrajectoryPoint]
     ) -> list[TrajectoryPoint]:
-        speed_scale = float(self._params.generators_params.precomputed_replay_speed_scale)
+        speed_scale = float(
+            self._params.generators_params.precomputed_replay_speed_scale
+        )
         if len(trajectory) <= 1 or np.isclose(speed_scale, 1.0):
             return trajectory
 
@@ -655,7 +667,9 @@ class DeburringPathPlanner(Node):
                 alpha,
             )
         q_samples[-1, :] = np.asarray(trajectory[-1].robot_configuration)
-        ee_samples[-1] = copy.copy(trajectory[-1].end_effector_poses[self._tool_frame_id_name])
+        ee_samples[-1] = copy.copy(
+            trajectory[-1].end_effector_poses[self._tool_frame_id_name]
+        )
 
         dq_samples = np.gradient(q_samples, axis=0) / dt
         dq_samples[-1, :] = np.zeros(self._nv)
@@ -676,7 +690,11 @@ class DeburringPathPlanner(Node):
         """Holds the robot still at `point` while blending the weights from
         those of `source` to those of `to_stage`. The force weights are
         multiplied by `force_weight_scale` if not None."""
-        n = int(np.ceil(self._params.weights.schedule.interpolation_time / self._params.ocp_dt))
+        n = int(
+            np.ceil(
+                self._params.weights.schedule.interpolation_time / self._params.ocp_dt
+            )
+        )
         hold = copy.copy(point)
         hold.robot_velocity = np.zeros(self._nv)
         hold.robot_acceleration = np.zeros(self._nv)
@@ -701,7 +719,9 @@ class DeburringPathPlanner(Node):
             for i in range(n)
         ]
 
-    def _stationary_copy(self, wp: DeburringTrajectoryPoint) -> DeburringTrajectoryPoint:
+    def _stationary_copy(
+        self, wp: DeburringTrajectoryPoint
+    ) -> DeburringTrajectoryPoint:
         hold = copy.deepcopy(wp)
         # hold.spindle_speed = None
         hold.point.robot_velocity = np.zeros(self._nv)
@@ -739,7 +759,10 @@ class DeburringPathPlanner(Node):
         # It stays at zero while blending the other weights into and out of it.
         contact = STAGE_CONTACT in (generator_name, last.stage)
         weighted_trajectory = self._gain_schedule(
-            last.point, last, generator_name, force_weight_scale=0.0 if contact else None
+            last.point,
+            last,
+            generator_name,
+            force_weight_scale=0.0 if contact else None,
         )
         trajectory = generator["generator"].get_path(q, T_target, T_init=T_init)
         force_weight_scales = [None] * len(trajectory)
@@ -750,7 +773,9 @@ class DeburringPathPlanner(Node):
                 None if np.isnan(b) else float(b)
                 for b in generator["generator"].compute_release_backoffs()
             ]
-            force_weight_scales = list(generator["generator"].compute_force_weight_scales())
+            force_weight_scales = list(
+                generator["generator"].compute_force_weight_scales()
+            )
             position_weight_scales = list(
                 generator["generator"].compute_position_weight_scales()
             )
@@ -762,9 +787,9 @@ class DeburringPathPlanner(Node):
                 last.point, trajectory[0], generator_name
             )
             trajectory = transition + trajectory
-            force_weight_scales = [
-                0.0 if contact else None
-            ] * len(transition) + force_weight_scales
+            force_weight_scales = [0.0 if contact else None] * len(
+                transition
+            ) + force_weight_scales
             position_weight_scales = [None] * len(transition) + position_weight_scales
             release_backoffs = [None] * len(transition) + release_backoffs
         # Release: first point where the position weight rises from zero.
@@ -800,8 +825,8 @@ class DeburringPathPlanner(Node):
             )
         ]
         # if weighted_trajectory and self._params.spindle.enabled:
-            # weighted_trajectory[0].spindle_speed = spindle_start
-            # weighted_trajectory[-1].spindle_speed = spindle_end
+        # weighted_trajectory[0].spindle_speed = spindle_start
+        # weighted_trajectory[-1].spindle_speed = spindle_end
 
         with self._trajectory_buffer_lock:
             if self._cancel_requested.is_set():
@@ -825,7 +850,9 @@ class DeburringPathPlanner(Node):
             try:
                 q = self._get_remapped_joints()
                 hold.point.robot_configuration = q
-                hold.point.end_effector_poses = {self._tool_frame_id_name: self._ik.fk(q)}
+                hold.point.end_effector_poses = {
+                    self._tool_frame_id_name: self._ik.fk(q)
+                }
             except RuntimeError as e:
                 self.get_logger().error(f"Hold at the last published point: {e}")
 
@@ -862,7 +889,9 @@ class DeburringPathPlanner(Node):
             for _ in range(int(np.ceil(metal.release_hold_time / dt))):
                 _append(0.0, None)
         if position < 1.0:
-            n = max(1, int(np.ceil((1.0 - position) * metal.position_gain_ramp_time / dt)))
+            n = max(
+                1, int(np.ceil((1.0 - position) * metal.position_gain_ramp_time / dt))
+            )
             for i in range(n):
                 _append(0.0, None, position + (1.0 - position) * (i + 1) / n)
         if gain > 0.0:
@@ -974,7 +1003,9 @@ class DeburringPathPlanner(Node):
             logger=self.get_logger(),
         )
         self._registered_handles = set(planner.handles)
-        self.get_logger().info(f"HPP graph built with handles: {sorted(self._registered_handles)}")
+        self.get_logger().info(
+            f"HPP graph built with handles: {sorted(self._registered_handles)}"
+        )
         if params.visualization.use_viser:
             try:
                 planner.init_viewer()
@@ -995,7 +1026,9 @@ class DeburringPathPlanner(Node):
         if params.visualization.use_ocp_smoother_viser:
             try:
                 self._start_ocp_smoother_viser(
-                    trajectory_smoother if gen_params.trajectory_smoother == "ocp" else None
+                    trajectory_smoother
+                    if gen_params.trajectory_smoother == "ocp"
+                    else None
                 )
             except Exception as e:
                 self.get_logger().warn(f"Failed to start the OCP smoother viewer: {e}")
@@ -1056,21 +1089,23 @@ class DeburringPathPlanner(Node):
 
     def _update_metal_generator(self) -> None:
         metal = self._params.generators_params.metal_deburring_generator
-        self._path_generators[STAGE_CONTACT]["generator"] = TiagoMetalDeburringPathGenerator(
-            robot_model=self._robot_model,
-            ocp_dt=self._params.ocp_dt,
-            force_gain_ramp_time=metal.force_gain_ramp_time,
-            position_gain_ramp_time=metal.position_gain_ramp_time,
-            contact_force=metal.contact_force,
-            deburring_time=metal.deburring_time,
-            deburring_force=metal.deburring_force,
-            force_rate_up=metal.force_rate_up,
-            force_rate_down=metal.force_rate_down,
-            release_hold_time=metal.release_hold_time,
-            release_backoff_time=metal.release_backoff_time,
-            settle_time=metal.settle_time,
-            tool_frame_id=self._tool_frame_id_name,
-            measurement_frame_id=self._params.measurement_frame_id,
+        self._path_generators[STAGE_CONTACT]["generator"] = (
+            TiagoMetalDeburringPathGenerator(
+                robot_model=self._robot_model,
+                ocp_dt=self._params.ocp_dt,
+                force_gain_ramp_time=metal.force_gain_ramp_time,
+                position_gain_ramp_time=metal.position_gain_ramp_time,
+                contact_force=metal.contact_force,
+                deburring_time=metal.deburring_time,
+                deburring_force=metal.deburring_force,
+                force_rate_up=metal.force_rate_up,
+                force_rate_down=metal.force_rate_down,
+                release_hold_time=metal.release_hold_time,
+                release_backoff_time=metal.release_backoff_time,
+                settle_time=metal.settle_time,
+                tool_frame_id=self._tool_frame_id_name,
+                measurement_frame_id=self._params.measurement_frame_id,
+            )
         )
 
     def _initialization_watchdog_cb(self) -> None:
@@ -1097,7 +1132,9 @@ class DeburringPathPlanner(Node):
                 self.get_logger().info("Trajectory generators initialized!")
                 self._path_generators_initialized = True
             except Exception as e:
-                self.get_logger().error(f"Failed to initialize generators! Reason: {str(e)}")
+                self.get_logger().error(
+                    f"Failed to initialize generators! Reason: {str(e)}"
+                )
                 raise e
 
         # The pylone pose is hardcoded, see PYLONE_POSE_XYZQUAT.
@@ -1109,19 +1146,26 @@ class DeburringPathPlanner(Node):
         with self._trajectory_buffer_lock:
             if len(self._trajectory_buffer) <= 1 and not self._waiting_for_planner:
                 self.get_logger().info(
-                    "Waiting for goal to be set via action...", throttle_duration_sec=5.0
+                    "Waiting for goal to be set via action...",
+                    throttle_duration_sec=5.0,
                 )
 
     def _goal_callback(self, goal_request) -> GoalResponse:
         if not self._node_initialized:
-            self.get_logger().error("Unable to start planning. The node is not initialized yet!")
+            self.get_logger().error(
+                "Unable to start planning. The node is not initialized yet!"
+            )
             return GoalResponse.REJECT
         if self._waiting_for_planner:
-            self.get_logger().error("Unable to start planning. Waiting for the planner!")
+            self.get_logger().error(
+                "Unable to start planning. Waiting for the planner!"
+            )
             return GoalResponse.REJECT
         with self._trajectory_buffer_lock:
             if len(self._trajectory_buffer) > 1:
-                self.get_logger().error("Unable to accept new goals. Still executing previous one!")
+                self.get_logger().error(
+                    "Unable to accept new goals. Still executing previous one!"
+                )
                 return GoalResponse.REJECT
         name = goal_request.handle_name
         if name != TUCK_HANDLE and name not in self._registered_handles:
@@ -1159,22 +1203,22 @@ class DeburringPathPlanner(Node):
         return response
 
     # def _publish_spindle(self, speed: float) -> None:
-        # self._spindle_pub.publish(Float64MultiArray(data=[float(speed)]))
-        # self.get_logger().info(f"Spindle speed -> {float(speed):g}")
+    # self._spindle_pub.publish(Float64MultiArray(data=[float(speed)]))
+    # self.get_logger().info(f"Spindle speed -> {float(speed):g}")
 
     # def _schedule_spindle(self, speed: float, delay: float) -> None:
-        # timer = threading.Timer(max(delay, 0.0), self._publish_spindle, args=(speed,))
-        # timer.daemon = True
-        # self._spindle_timers = [t for t in self._spindle_timers if t.is_alive()]
-        # self._spindle_timers.append(timer)
-        # timer.start()
+    # timer = threading.Timer(max(delay, 0.0), self._publish_spindle, args=(speed,))
+    # timer.daemon = True
+    # self._spindle_timers = [t for t in self._spindle_timers if t.is_alive()]
+    # self._spindle_timers.append(timer)
+    # timer.start()
 
     # def _stop_spindle(self) -> None:
-        # for t in self._spindle_timers:
-            # t.cancel()
-        # self._spindle_timers = []
-        # if self._params.spindle.enabled:
-            # self._publish_spindle(0.0)
+    # for t in self._spindle_timers:
+    # t.cancel()
+    # self._spindle_timers = []
+    # if self._params.spindle.enabled:
+    # self._publish_spindle(0.0)
 
     def _initial_trajectory_matches(
         self, trajectory_filename: Path, robot_configuration: npt.ArrayLike
@@ -1186,7 +1230,9 @@ class DeburringPathPlanner(Node):
                 trajectory = pickle.load(f)
             q_saved = np.asarray(trajectory[0].robot_configuration)
         except Exception as e:
-            self.get_logger().warn(f"Cannot read '{trajectory_filename}': {e}. Replanning.")
+            self.get_logger().warn(
+                f"Cannot read '{trajectory_filename}': {e}. Replanning."
+            )
             return False
         error = float(np.max(np.abs(q_saved - np.asarray(robot_configuration))))
         if error > MAX_INITIAL_CONFIGURATION_ERROR:
@@ -1212,7 +1258,8 @@ class DeburringPathPlanner(Node):
         compute_new_trajectory = True
         if self._use_precomputed_trajectories:
             trajectory_filename = (
-                self._trajectories_folder / f"{self._last_handle}_to_{handle_name}.pickle"
+                self._trajectories_folder
+                / f"{self._last_handle}_to_{handle_name}.pickle"
             )
             compute_new_trajectory = not trajectory_filename.is_file()
             if not compute_new_trajectory and self._last_handle == "none":
@@ -1223,7 +1270,9 @@ class DeburringPathPlanner(Node):
         if compute_new_trajectory:
             if handle_name == TUCK_HANDLE:
                 trajectory = self._hpp_generator.get_path_to_configuration(
-                    robot_configuration, np.array(self._params.tuck.right_arm), TUCK_HANDLE
+                    robot_configuration,
+                    np.array(self._params.tuck.right_arm),
+                    TUCK_HANDLE,
                 )
             else:
                 trajectory = self._hpp_generator.get_path(
@@ -1234,7 +1283,9 @@ class DeburringPathPlanner(Node):
                 with open(trajectory_filename, "wb") as f:
                     pickle.dump(trajectory, f, protocol=pickle.HIGHEST_PROTOCOL)
         else:
-            self.get_logger().info(f"Loading trajectory from a file: {trajectory_filename}")
+            self.get_logger().info(
+                f"Loading trajectory from a file: {trajectory_filename}"
+            )
             with open(trajectory_filename, "rb") as f:
                 trajectory = pickle.load(f)
             # Grasp configurations are not stored with the trajectory.
@@ -1284,7 +1335,11 @@ class DeburringPathPlanner(Node):
         trajectory = self._plan_free_motion(handle_name, self._get_remapped_joints())
 
         with self._trajectory_buffer_lock:
-            held = self._trajectory_buffer[0] if len(self._trajectory_buffer) == 1 else None
+            held = (
+                self._trajectory_buffer[0]
+                if len(self._trajectory_buffer) == 1
+                else None
+            )
         if held is not None:
             q_start = np.asarray(held.point.robot_configuration)
         else:
@@ -1299,12 +1354,15 @@ class DeburringPathPlanner(Node):
         n_interp = int(np.max(np.append(n_interp, 2)) * 2.5)
         interpolated = np.linspace(q_start, q0, n_interp)
         trajectory = [
-            self._create_trajectory_point(i, interpolated[i, :]) for i in range(n_interp)
+            self._create_trajectory_point(i, interpolated[i, :])
+            for i in range(n_interp)
         ] + trajectory
 
         weights = self._path_generators[STAGE_FREE]["weights"]
         weighted_trajectory = [
-            DeburringTrajectoryPoint(point=p, weights=copy.copy(weights), stage=STAGE_FREE)
+            DeburringTrajectoryPoint(
+                point=p, weights=copy.copy(weights), stage=STAGE_FREE
+            )
             for p in trajectory
         ]
         if held is not None and held.weights != weights:
@@ -1339,7 +1397,9 @@ class DeburringPathPlanner(Node):
         """
         T_handle, T_pregrasp = self._handle_targets(handle_name, q)
         if q_grasp is not None:
-            mismatch = np.linalg.norm(self._ik.fk(q_grasp).translation - T_handle.translation)
+            mismatch = np.linalg.norm(
+                self._ik.fk(q_grasp).translation - T_handle.translation
+            )
             if mismatch > MAX_GRASP_MISMATCH:
                 raise RuntimeError(
                     f"Grasp found by HPP is {mismatch * 1e3:.1f} mm away from the "
@@ -1356,7 +1416,9 @@ class DeburringPathPlanner(Node):
 
         # Insert into the hole
         insert_generator.set_end_configuration(q_grasp)
-        n_points += self._insert_sequence_to_buffer(STAGE_INSERT, q, T_handle, T_pregrasp)
+        n_points += self._insert_sequence_to_buffer(
+            STAGE_INSERT, q, T_handle, T_pregrasp
+        )
         self.get_logger().info(
             f"Insertion line error: {insert_generator.max_line_error * 1e3:.2f} mm"
         )
@@ -1371,7 +1433,9 @@ class DeburringPathPlanner(Node):
             # spindle_end=0.0,
         )
         # Retract from the hole
-        insert_generator.set_end_configuration(q_pregrasp if q_pregrasp is not None else q)
+        insert_generator.set_end_configuration(
+            q_pregrasp if q_pregrasp is not None else q
+        )
         n_points += self._insert_sequence_to_buffer(
             STAGE_INSERT, last_configuration(), T_pregrasp, T_handle
         )
@@ -1444,7 +1508,9 @@ class DeburringPathPlanner(Node):
             if request.do_insertion and not is_tuck:
                 if request.do_plan:
                     with self._trajectory_buffer_lock:
-                        q = np.asarray(self._trajectory_buffer[-1].point.robot_configuration)
+                        q = np.asarray(
+                            self._trajectory_buffer[-1].point.robot_configuration
+                        )
                 else:
                     q = self._get_remapped_joints()
                     with self._trajectory_buffer_lock:

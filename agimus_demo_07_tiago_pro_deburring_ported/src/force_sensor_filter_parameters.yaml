@@ -17,14 +17,13 @@ force_sensor_filter:
   reference_frame:
     type: string
     default_value: LOCAL
-    description: Pinocchio reference frame of the published wrench, at the origin
-      of the (calibrated) measurement frame. LOCAL keeps the sensor axes,
-      LOCAL_WORLD_ALIGNED rotates the force and torque into the world axes.
-      Must match the `ref` of the contact model of the OCP, as the wrench is
-      fed as is into x0.f.
+    description: Pinocchio reference frame of the published wrench, at the origin of the (calibrated)
+      measurement frame. LOCAL keeps the sensor axes, LOCAL_WORLD_ALIGNED rotates the force
+      and torque into the world axes. Must match the `ref` of the contact model of the OCP,
+      as the wrench is fed as is into x0.f.
     read_only: true
     validation:
-      one_of<>: [["LOCAL", "LOCAL_WORLD_ALIGNED"]]
+      one_of<>: [[LOCAL, LOCAL_WORLD_ALIGNED]]
   gravity_vector:
     type: double_array
     default_value: [0.0, 0.0, 9.81]
@@ -54,8 +53,8 @@ force_sensor_filter:
   filter_sample_rate_hz:
     type: double
     default_value: 1000.0
-    description: Sample rate [Hz] assumed for the Butterworth filter design. Must
-      be more than twice filter_cutoff_hz.
+    description: Sample rate [Hz] assumed for the Butterworth filter design. Must be more
+      than twice filter_cutoff_hz.
     read_only: true
     validation:
       gt<>: [0.0]
@@ -63,8 +62,8 @@ force_sensor_filter:
     axis_mask:
       type: string
       default_value: z
-      description: Sensor local axes (letters xyz) used to detect the contact. The
-        threshold is compared to the norm of the selected axes.
+      description: Sensor local axes (letters xyz) used to detect the contact. The threshold
+        is compared to the norm of the selected axes.
       validation:
         not_empty<>: []
     lower_threshold:
@@ -90,8 +89,8 @@ force_sensor_filter:
       xyz:
         type: double_array
         default_value: [0.0, 0.0, 0.0]
-        description: Calibrated offset [m] applied to the measurement reference frame.
-          Not used by the gravity compensation (rotation only).
+        description: Calibrated offset [m] applied to the measurement reference frame. Not
+          used by the gravity compensation (rotation only).
         read_only: true
         validation:
           fixed_size<>: [3]
@@ -114,8 +113,8 @@ force_sensor_filter:
       mass:
         type: double
         default_value: 0.0
-        description: Mass [kg] of the tool below the measurement frame. 0.0 disables
-          the gravity compensation.
+        description: Mass [kg] of the tool below the measurement frame. 0.0 disables the gravity
+          compensation.
         read_only: true
         validation:
           gt_eq<>: [0.0]

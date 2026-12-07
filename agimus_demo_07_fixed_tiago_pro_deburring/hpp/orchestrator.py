@@ -27,7 +27,6 @@ import signal
 import subprocess
 import sys
 import glob
-import shutil
 import tempfile
 import time
 import xml.etree.ElementTree as ET
@@ -257,6 +256,7 @@ def _s_curve_profile(
     s = np.clip(s / s[-1], 0.0, 1.0)  # removes O(h) integration drift only
     return np.maximum.accumulate(s)
 
+
 _c = _cfg["contact"]
 FORCE_FRAME_ID = _c["frame_id"]
 
@@ -292,7 +292,9 @@ def _reload_metal():
         c = yaml.safe_load(f)["metal_deburring"]
     missing = [k for k in METAL_KEYS if k not in c]
     if missing:
-        raise KeyError(f"hpp_orchestrator_params.yaml metal_deburring: missing {missing}")
+        raise KeyError(
+            f"hpp_orchestrator_params.yaml metal_deburring: missing {missing}"
+        )
     override = (c.get("holes") or {}).get(HANDLE_NAME) or {}
     unknown = sorted(set(override) - set(HOLE_OVERRIDE_KEYS))
     if unknown:
@@ -303,8 +305,10 @@ def _reload_metal():
     m = {k: float(override.get(k, c[k])) for k in METAL_KEYS}
     w_f = override.get("w_desired_force")
     # None -> use weights.deburring_motion.w_desired_force
-    m["w_force"] = None if w_f is None else np.concatenate(
-        [np.array(w_f, dtype=float), np.zeros(3)]
+    m["w_force"] = (
+        None
+        if w_f is None
+        else np.concatenate([np.array(w_f, dtype=float), np.zeros(3)])
     )
     for k in ("force_rate_up", "force_rate_down"):
         if m[k] <= 0.0:
@@ -354,7 +358,9 @@ def _reload_spindle():
     SPINDLE = {
         "enabled": bool(c.get("enabled", False)),
         "controller": c.get("controller", "gripper_right_forward_controller_vel"),
-        "effort_controller": c.get("effort_controller", "gripper_right_controller_effort"),
+        "effort_controller": c.get(
+            "effort_controller", "gripper_right_controller_effort"
+        ),
         "speed": float(c.get("speed", 0.0)),
     }
     print(
@@ -379,18 +385,18 @@ _SRC_PKG_DIR = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
 _RUNS_DIR = os.path.join(_SRC_PKG_DIR, "plot", "runs")
 _PLOT_SCRIPT = os.path.join(_SRC_PKG_DIR, "plot", "plot_force_profile.py")
 RECORD_TOPICS = [
-    "/mpc_input",           # reference trajectory + target force ramp (ee_inputs[FT].force)
-    "/sensor_with_force",   # measured state + force (contacts[FT].wrench) + contact.active
-    "/sensor",              # 1 kHz raw robot state published by the LFC
-    "/ocp_x0",              # augmented x0 actually fed to the solver
-    "/control",             # commanded feedforward torque + Riccati gain, and
-                            # (since the next_states refactor) xs[k+1] for the
-                            # LFC's u2/u3 reference interpolation -- no longer
-                            # a separate /mpc_x_next topic.
-    "/lfc_debug",           # LFC 1 kHz internals: alpha, q/v_ref, u_ff,
-                            # u_fb raw/filt, u_cmd, force_blend, u_fb_force
-    "/ocp_solve_time",      # OCP solve compute time
-    "/mpc_debug",           # KKT norm, solver iters
+    "/mpc_input",  # reference trajectory + target force ramp (ee_inputs[FT].force)
+    "/sensor_with_force",  # measured state + force (contacts[FT].wrench) + contact.active
+    "/sensor",  # 1 kHz raw robot state published by the LFC
+    "/ocp_x0",  # augmented x0 actually fed to the solver
+    "/control",  # commanded feedforward torque + Riccati gain, and
+    # (since the next_states refactor) xs[k+1] for the
+    # LFC's u2/u3 reference interpolation -- no longer
+    # a separate /mpc_x_next topic.
+    "/lfc_debug",  # LFC 1 kHz internals: alpha, q/v_ref, u_ff,
+    # u_fb raw/filt, u_cmd, force_blend, u_fb_force
+    "/ocp_solve_time",  # OCP solve compute time
+    "/mpc_debug",  # KKT norm, solver iters
 ]
 
 
@@ -899,7 +905,9 @@ class Orchestrator:
         for _ in range(n_samples):
             if _valid(self._MOCAP_BASE_IDX) and _valid(self._MOCAP_EE_IDX):
                 T_mocap_base = self._mocap_se3(self._MOCAP_BASE_IDX)
-                T_mocap_ee = T_mocap_base.inverse() * self._mocap_se3(self._MOCAP_EE_IDX)
+                T_mocap_ee = T_mocap_base.inverse() * self._mocap_se3(
+                    self._MOCAP_EE_IDX
+                )
                 samples.append(T_mocap_ee)
             else:
                 n_rejected += 1
@@ -1221,7 +1229,9 @@ class Orchestrator:
                 (1.0 - si) * T0.translation + si * T1.translation,
             )
             q = self._ik_ee(T, q, q_ref=(1.0 - si) * q0 + si * q1)
-            worst = max(worst, float(np.linalg.norm(self._fk_ee(q).translation - T.translation)))
+            worst = max(
+                worst, float(np.linalg.norm(self._fk_ee(q).translation - T.translation))
+            )
             q_list.append(q)
         q_arr = np.array(q_list)
 
@@ -1531,7 +1541,11 @@ class Orchestrator:
             ("p1_correction", "p1_correction (realign)", STAGE_FREE),
             ("p2", "p2 (insertion)", STAGE_INSERT),
             ("p3", "p3 (retraction)", STAGE_INSERT),
-            ("p1_correction_reverse", "p1_correction_reverse (undo realign)", STAGE_FREE),
+            (
+                "p1_correction_reverse",
+                "p1_correction_reverse (undo realign)",
+                STAGE_FREE,
+            ),
             ("p4", "p4 (retreat)", STAGE_FREE),
         ):
             p = getattr(self, attr, None)
@@ -1593,8 +1607,10 @@ class Orchestrator:
         else:
             linger = self.record_linger if record_linger is None else record_linger
             if bag is not None and linger > 0:
-                print(f"  record: trajectory done — still recording {linger:.0f}s "
-                      f"(Ctrl-C to stop now).")
+                print(
+                    f"  record: trajectory done — still recording {linger:.0f}s "
+                    f"(Ctrl-C to stop now)."
+                )
                 try:
                     time.sleep(linger)
                 except KeyboardInterrupt:
@@ -2095,7 +2111,9 @@ class Orchestrator:
         """controller_manager SwitchController service call (the API behind
         `ros2 control switch_controllers`), STRICT: all or nothing."""
         node = self._ensure_ros_node()
-        cli = node.create_client(SwitchController, "/controller_manager/switch_controller")
+        cli = node.create_client(
+            SwitchController, "/controller_manager/switch_controller"
+        )
         try:
             if not cli.wait_for_service(timeout_sec=timeout):
                 print("  /controller_manager/switch_controller not available.")
@@ -2155,7 +2173,9 @@ class Orchestrator:
         _reload_spindle()
         if not SPINDLE["enabled"]:
             return False
-        ok = self._switch_controllers([SPINDLE["controller"]], [SPINDLE["effort_controller"]])
+        ok = self._switch_controllers(
+            [SPINDLE["controller"]], [SPINDLE["effort_controller"]]
+        )
         print(
             f"Spindle controller {SPINDLE['controller']} active."
             if ok
@@ -2169,7 +2189,9 @@ class Orchestrator:
         if not SPINDLE["enabled"]:
             return False
         self.set_spindle_speed(0.0)
-        return self._switch_controllers([SPINDLE["effort_controller"]], [SPINDLE["controller"]])
+        return self._switch_controllers(
+            [SPINDLE["effort_controller"]], [SPINDLE["controller"]]
+        )
 
     def set_spindle_speed(self, speed: float = None) -> None:
         """Publish [speed] on /<spindle.controller>/commands (step, no ramp).
@@ -2191,10 +2213,15 @@ class Orchestrator:
             self._spindle_pub = node.create_publisher(Float64MultiArray, topic, 10)
             # let the controller's subscription match before the first command
             t0 = time.time()
-            while self._spindle_pub.get_subscription_count() == 0 and time.time() - t0 < 1.0:
+            while (
+                self._spindle_pub.get_subscription_count() == 0
+                and time.time() - t0 < 1.0
+            ):
                 time.sleep(0.05)
             if self._spindle_pub.get_subscription_count() == 0:
-                print(f"  WARNING: nobody subscribes to {topic} — is {SPINDLE['controller']} active?")
+                print(
+                    f"  WARNING: nobody subscribes to {topic} — is {SPINDLE['controller']} active?"
+                )
         return self._spindle_pub
 
     def spindle_off(self) -> None:

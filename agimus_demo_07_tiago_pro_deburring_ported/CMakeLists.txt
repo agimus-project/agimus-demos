@@ -21,10 +21,8 @@ ament_auto_find_build_dependencies()
 generate_parameter_library(force_sensor_filter_parameters
                            src/force_sensor_filter_parameters.yaml)
 
-ament_auto_add_library(
-  force_sensor_filter SHARED
-  src/force_sensor_filter.cpp
-  include/${PROJECT_NAME}/force_sensor_filter.hpp)
+ament_auto_add_library(force_sensor_filter SHARED src/force_sensor_filter.cpp
+                       include/${PROJECT_NAME}/force_sensor_filter.hpp)
 target_link_libraries(force_sensor_filter pinocchio::pinocchio
                       force_sensor_filter_parameters)
 
@@ -38,9 +36,8 @@ target_link_libraries(force_sensor_filter_node force_sensor_filter)
 generate_parameter_library(control_filter_parameters
                            src/control_filter_parameters.yaml)
 
-ament_auto_add_library(
-  control_filter SHARED src/control_filter.cpp
-  include/${PROJECT_NAME}/control_filter.hpp)
+ament_auto_add_library(control_filter SHARED src/control_filter.cpp
+                       include/${PROJECT_NAME}/control_filter.hpp)
 target_link_libraries(control_filter control_filter_parameters)
 
 ament_auto_add_executable(control_filter_node src/control_filter_main.cpp)

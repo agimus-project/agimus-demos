@@ -94,7 +94,11 @@ def main():
     parser.add_argument("--data", required=True)
     parser.add_argument("--measurement-frame", default="wrist_right_ft_sensor_link")
     parser.add_argument(
-        "--gravity", nargs=3, type=float, default=[0.0, 0.0, 9.81], metavar=("GX", "GY", "GZ")
+        "--gravity",
+        nargs=3,
+        type=float,
+        default=[0.0, 0.0, 9.81],
+        metavar=("GX", "GY", "GZ"),
     )
     parser.add_argument(
         "--threshold-margin",
@@ -111,7 +115,9 @@ def main():
         raise SystemExit(f"Frame '{args.measurement_frame}' not found in {args.urdf}")
 
     df = pd.read_csv(args.data)
-    active_joints = [c for c in df.columns if c not in ("fx", "fy", "fz", "tx", "ty", "tz")]
+    active_joints = [
+        c for c in df.columns if c not in ("fx", "fy", "fz", "tx", "ty", "tz")
+    ]
     print(f"Loaded {len(df)} samples, {len(active_joints)} active joints.")
 
     g_world = np.array(args.gravity)
@@ -122,9 +128,7 @@ def main():
         T_frame = pin.updateFramePlacement(model, data, frame_id)
         g_local = T_frame.rotation.T @ g_world
         A_rows.append(_regressor_row(g_local))
-        b_rows.append(
-            np.array([row.fx, row.fy, row.fz, row.tx, row.ty, row.tz])
-        )
+        b_rows.append(np.array([row.fx, row.fy, row.fz, row.tx, row.ty, row.tz]))
 
     A = np.vstack(A_rows)  # (6N, 10)
     b = np.concatenate(b_rows)  # (6N,)
@@ -141,13 +145,26 @@ def main():
     torque_rmse = np.sqrt(np.mean(resid[:, 3:] ** 2, axis=0))
     force_resid_norms = np.linalg.norm(resid[:, :3], axis=1)
 
-    print(f"\nRank of regressor: {rank}/10", "(deficient — add more/more varied poses)" if rank < 10 else "(full rank, good)")
+    print(
+        f"\nRank of regressor: {rank}/10",
+        "(deficient — add more/more varied poses)"
+        if rank < 10
+        else "(full rank, good)",
+    )
     print(f"\nmass            = {mass:.5f} kg")
-    print(f"com_xyz         = [{com_xyz[0]:+.5f}, {com_xyz[1]:+.5f}, {com_xyz[2]:+.5f}] m")
-    print(f"bias (force)    = [{bias[0]:+.4f}, {bias[1]:+.4f}, {bias[2]:+.4f}] N   (sanity check only — see docstring)")
+    print(
+        f"com_xyz         = [{com_xyz[0]:+.5f}, {com_xyz[1]:+.5f}, {com_xyz[2]:+.5f}] m"
+    )
+    print(
+        f"bias (force)    = [{bias[0]:+.4f}, {bias[1]:+.4f}, {bias[2]:+.4f}] N   (sanity check only — see docstring)"
+    )
     print(f"bias (torque)   = [{bias[3]:+.4f}, {bias[4]:+.4f}, {bias[5]:+.4f}] Nm")
-    print(f"\nResidual RMSE   force  = [{force_rmse[0]:.4f}, {force_rmse[1]:.4f}, {force_rmse[2]:.4f}] N")
-    print(f"Residual RMSE   torque = [{torque_rmse[0]:.4f}, {torque_rmse[1]:.4f}, {torque_rmse[2]:.4f}] Nm")
+    print(
+        f"\nResidual RMSE   force  = [{force_rmse[0]:.4f}, {force_rmse[1]:.4f}, {force_rmse[2]:.4f}] N"
+    )
+    print(
+        f"Residual RMSE   torque = [{torque_rmse[0]:.4f}, {torque_rmse[1]:.4f}, {torque_rmse[2]:.4f}] Nm"
+    )
 
     suggested_threshold = args.threshold_margin * np.std(force_resid_norms)
     print(

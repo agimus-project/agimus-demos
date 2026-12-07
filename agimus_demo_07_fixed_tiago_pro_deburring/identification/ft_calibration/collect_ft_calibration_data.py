@@ -46,7 +46,6 @@ Usage:
 import argparse
 import csv
 import os
-import sys
 import threading
 import time
 from collections import deque
@@ -324,7 +323,9 @@ class FTCalibrationCollector(Node):
         self._last_wrench_mean = wrench_mean
 
         sample = {"fx": wrench_mean[0], "fy": wrench_mean[1], "fz": wrench_mean[2]}
-        sample.update({"tx": wrench_mean[3], "ty": wrench_mean[4], "tz": wrench_mean[5]})
+        sample.update(
+            {"tx": wrench_mean[3], "ty": wrench_mean[4], "tz": wrench_mean[5]}
+        )
         for jname in ACTIVE_JOINTS:
             val = _djs_value(js, jname)
             if val is None:
@@ -341,9 +342,7 @@ class FTCalibrationCollector(Node):
         )
 
         if self._last_target is not None:
-            cur_vals = [
-                _djs_value(js, jname) or 0.0 for jname in ACTIVE_JOINTS
-            ]
+            cur_vals = [_djs_value(js, jname) or 0.0 for jname in ACTIVE_JOINTS]
             _print_error_table(self._last_target, cur_vals)
 
         return True
@@ -370,9 +369,7 @@ def main():
     )
     parser.add_argument("--configs", default=str(_CONFIGS_DEFAULT))
     parser.add_argument("--output", default=str(_OUTPUT_DEFAULT))
-    parser.add_argument(
-        "--wrench-topic", default="/ft_sensor_right_controller/wrench"
-    )
+    parser.add_argument("--wrench-topic", default="/ft_sensor_right_controller/wrench")
     parser.add_argument(
         "--duration",
         type=float,

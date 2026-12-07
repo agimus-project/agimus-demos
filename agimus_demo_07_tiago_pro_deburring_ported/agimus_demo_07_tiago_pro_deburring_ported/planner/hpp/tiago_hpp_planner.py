@@ -382,7 +382,9 @@ class TiagoHPPPlanner:
         q_arm = np.asarray(q_arm, dtype=float)
         lo = self.model.lowerPositionLimit[self._q_idx]
         hi = self.model.upperPositionLimit[self._q_idx]
-        outside = (q_arm < lo - JOINT_LIMIT_TOLERANCE) | (q_arm > hi + JOINT_LIMIT_TOLERANCE)
+        outside = (q_arm < lo - JOINT_LIMIT_TOLERANCE) | (
+            q_arm > hi + JOINT_LIMIT_TOLERANCE
+        )
         if np.any(outside):
             names = [self._moving_joints[i] for i in np.flatnonzero(outside)]
             raise RuntimeError(
@@ -549,7 +551,9 @@ class TiagoHPPPlanner:
 
         geom_model = self.robot.geomModel()
         names = [g.name for g in geom_model.geometryObjects]
-        pairs = [(names[cp.first], names[cp.second]) for cp in geom_model.collisionPairs]
+        pairs = [
+            (names[cp.first], names[cp.second]) for cp in geom_model.collisionPairs
+        ]
         description = (
             "Model of the HPP planner (robot without the `*_link_sc` capsules, with "
             "the deburring tool, ground and object). Pairs: collision pairs of the "
@@ -573,7 +577,9 @@ class TiagoHPPPlanner:
         )
         # No live configuration: the arm joints of q_init are at neutral, the
         # window only shows planned paths.
-        self._info("HPP Viser window ready (pyhpp_viser not installed, collision viewer).")
+        self._info(
+            "HPP Viser window ready (pyhpp_viser not installed, collision viewer)."
+        )
 
     def _show_path(self, path) -> None:
         if self._collision_viewer is not None:

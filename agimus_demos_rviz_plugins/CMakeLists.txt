@@ -31,14 +31,11 @@ target_link_libraries(${PROJECT_NAME}_core PUBLIC pinocchio::pinocchio
 
 # RViz plugin.
 set(CMAKE_AUTOMOC ON)
-add_library(
-  ${PROJECT_NAME} SHARED
-  src/x0_frame_display.cpp
-  include/${PROJECT_NAME}/x0_frame_display.hpp)
+add_library(${PROJECT_NAME} SHARED src/x0_frame_display.cpp
+                                   include/${PROJECT_NAME}/x0_frame_display.hpp)
 target_include_directories(
-  ${PROJECT_NAME}
-  PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
-         $<INSTALL_INTERFACE:include/${PROJECT_NAME}>)
+  ${PROJECT_NAME} PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+                         $<INSTALL_INTERFACE:include/${PROJECT_NAME}>)
 target_link_libraries(
   ${PROJECT_NAME}
   ${PROJECT_NAME}_core

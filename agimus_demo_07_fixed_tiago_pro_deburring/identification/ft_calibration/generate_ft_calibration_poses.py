@@ -58,14 +58,20 @@ ACTIVE_JOINTS = [
 _MEASUREMENT_FRAME = "wrist_right_ft_sensor_link"
 _MOUNT_FRAME = "gripper_right_tool_holder"
 _RANGE_FRACTION = 0.85
-_GROUND_Z = -0.005  # top surface 5mm below base_footprint's z=0, avoids touching the base itself
+_GROUND_Z = (
+    -0.005
+)  # top surface 5mm below base_footprint's z=0, avoids touching the base itself
 _GROUND_HALF_EXTENT = 3.0  # 6x6m floor, generous
 _GROUND_THICKNESS = 0.02
 
 # geometry-object name substrings relevant to a floor check (avoid flagging
 # wheels/base, which legitimately sit at/near z=0)
 _GROUND_RELEVANT_SUBSTRINGS = (
-    "torso", "arm_right", "wrist_right", "gripper_right", "deburring_tool",
+    "torso",
+    "arm_right",
+    "wrist_right",
+    "gripper_right",
+    "deburring_tool",
 )
 # the tool's own rigid mounting chain — always "touching" by construction,
 # not a real collision
@@ -107,7 +113,11 @@ def _get_joint_limits(model, joint_names, fraction=_RANGE_FRACTION):
             raise ValueError(f"Joint '{jname}' not found in model.")
         idx_q = model.joints[jid].idx_q
         center = (model.upperPositionLimit[idx_q] + model.lowerPositionLimit[idx_q]) / 2
-        half = (model.upperPositionLimit[idx_q] - model.lowerPositionLimit[idx_q]) / 2 * fraction
+        half = (
+            (model.upperPositionLimit[idx_q] - model.lowerPositionLimit[idx_q])
+            / 2
+            * fraction
+        )
         lbs.append(center - half)
         ubs.append(center + half)
     return np.array(lbs), np.array(ubs)
@@ -138,29 +148,31 @@ def _add_tool_geometry(model, collision_model, mount_frame, length, diameter):
     )
     idx = collision_model.addGeometryObject(geom)
     print(
-        f"Added tool cylinder (Ø{diameter*1000:.0f}mm x {length*1000:.0f}mm) "
+        f"Added tool cylinder (Ø{diameter * 1000:.0f}mm x {length * 1000:.0f}mm) "
         f"rigidly mounted on '{mount_frame}' (geometry id {idx})."
     )
     return idx
 
 
 def _add_ground_geometry(collision_model):
-    placement = pin.SE3(np.eye(3), np.array([0.0, 0.0, _GROUND_Z - _GROUND_THICKNESS / 2.0]))
+    placement = pin.SE3(
+        np.eye(3), np.array([0.0, 0.0, _GROUND_Z - _GROUND_THICKNESS / 2.0])
+    )
     geom = pin.GeometryObject(
         "ground_plane",
         0,  # universe joint
         placement,
-        fcl.Box(
-            2 * _GROUND_HALF_EXTENT, 2 * _GROUND_HALF_EXTENT, _GROUND_THICKNESS
-        ),
+        fcl.Box(2 * _GROUND_HALF_EXTENT, 2 * _GROUND_HALF_EXTENT, _GROUND_THICKNESS),
     )
     idx = collision_model.addGeometryObject(geom)
-    print(f"Added ground plane at z={_GROUND_Z*1000:.0f}mm (geometry id {idx}).")
+    print(f"Added ground plane at z={_GROUND_Z * 1000:.0f}mm (geometry id {idx}).")
     return idx
 
 
 def _setup_collisions(model, collision_model, srdf_text, tool_length, tool_diameter):
-    tool_idx = _add_tool_geometry(model, collision_model, _MOUNT_FRAME, tool_length, tool_diameter)
+    tool_idx = _add_tool_geometry(
+        model, collision_model, _MOUNT_FRAME, tool_length, tool_diameter
+    )
     ground_idx = _add_ground_geometry(collision_model)
 
     collision_model.addAllCollisionPairs()
@@ -187,7 +199,9 @@ def _setup_collisions(model, collision_model, srdf_text, tool_length, tool_diame
         if not any(s in name for s in _GROUND_RELEVANT_SUBSTRINGS):
             _remove_pair(ground_idx, i)
 
-    print(f"Collision pairs after tool-mount + ground pruning: {len(collision_model.collisionPairs)}")
+    print(
+        f"Collision pairs after tool-mount + ground pruning: {len(collision_model.collisionPairs)}"
+    )
     return tool_idx, ground_idx
 
 
@@ -251,9 +265,17 @@ def _pkg_dirs(robot_description_dir):
 
 
 def _run_viser_review(
-    model, visual_model, collision_model, data,
-    pool_active, chosen, tool_idx, ground_idx,
-    tool_length, tool_diameter, active_joints,
+    model,
+    visual_model,
+    collision_model,
+    data,
+    pool_active,
+    chosen,
+    tool_idx,
+    ground_idx,
+    tool_length,
+    tool_diameter,
+    active_joints,
 ):
     """Step through the selected poses in Viser: robot from its real visual
     meshes, the deburring tool and floor as simple primitives (they have no
@@ -357,7 +379,9 @@ def _run_viser_review(
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     parser.add_argument("--urdf", required=True)
     parser.add_argument("--srdf", required=True)
     parser.add_argument(
@@ -368,26 +392,36 @@ def main():
     )
     parser.add_argument("--pool-size", type=int, default=3000)
     parser.add_argument("--n-configs", type=int, default=20)
-    parser.add_argument("--tool-length", type=float, default=0.04, help="meters (default 40mm)")
-    parser.add_argument("--tool-diameter", type=float, default=0.04, help="meters (default 40mm)")
+    parser.add_argument(
+        "--tool-length", type=float, default=0.04, help="meters (default 40mm)"
+    )
+    parser.add_argument(
+        "--tool-diameter", type=float, default=0.04, help="meters (default 40mm)"
+    )
     parser.add_argument("--gravity", nargs=3, type=float, default=[0.0, 0.0, 9.81])
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument(
-        "--output", "-o",
+        "--output",
+        "-o",
         default=str(Path(__file__).parent / "ft_calibration_poses.yaml"),
     )
     parser.add_argument(
-        "--no-viser", action="store_true",
+        "--no-viser",
+        action="store_true",
         help="Skip the interactive Viser review of the selected poses.",
     )
     args = parser.parse_args()
 
     print(f"Loading model from {args.urdf} ...")
     model = pin.buildModelFromUrdf(args.urdf)
-    rd_dir = args.robot_description_dir or str(Path(args.urdf).parent / "robot_description")
+    rd_dir = args.robot_description_dir or str(
+        Path(args.urdf).parent / "robot_description"
+    )
     pkg_dirs = _pkg_dirs(rd_dir)
     try:
-        _, collision_model, visual_model = pin.buildModelsFromUrdf(args.urdf, package_dirs=pkg_dirs)
+        _, collision_model, visual_model = pin.buildModelsFromUrdf(
+            args.urdf, package_dirs=pkg_dirs
+        )
     except ValueError as e:
         raise SystemExit(
             f"Geometry loading failed ({e}) — need real collision meshes to proceed "
@@ -410,8 +444,10 @@ def main():
     rng = np.random.default_rng(args.seed)
     g_world = np.array(args.gravity)
 
-    print(f"\nSampling {args.pool_size} collision-free candidates "
-          f"(self + tool@{args.tool_diameter*1000:.0f}x{args.tool_length*1000:.0f}mm + ground) ...")
+    print(
+        f"\nSampling {args.pool_size} collision-free candidates "
+        f"(self + tool@{args.tool_diameter * 1000:.0f}x{args.tool_length * 1000:.0f}mm + ground) ..."
+    )
     pool_active, pool_A = [], []
     n_tried = 0
     n_ground_hits = 0
@@ -419,12 +455,18 @@ def main():
         n_tried += 1
         active_vals = rng.uniform(lbs, ubs)
         q = _q_from_active(model, active_vals, ACTIVE_JOINTS)
-        pin.computeCollisions(model, model.createData(), collision_model, collision_data, q, False)
+        pin.computeCollisions(
+            model, model.createData(), collision_model, collision_data, q, False
+        )
         results = collision_data.collisionResults
         if any(r.isCollision() for r in results):
             if any(
                 r.isCollision()
-                and ground_idx in (collision_model.collisionPairs[i].first, collision_model.collisionPairs[i].second)
+                and ground_idx
+                in (
+                    collision_model.collisionPairs[i].first,
+                    collision_model.collisionPairs[i].second,
+                )
                 for i, r in enumerate(results)
             ):
                 n_ground_hits += 1
@@ -435,22 +477,30 @@ def main():
         pool_active.append(active_vals)
         pool_A.append(_regressor_row(g_local))
         if n_tried % 2000 == 0:
-            print(f"  ... {len(pool_active)}/{args.pool_size} valid, {n_tried} tried "
-                  f"({n_ground_hits} rejected for ground contact)")
+            print(
+                f"  ... {len(pool_active)}/{args.pool_size} valid, {n_tried} tried "
+                f"({n_ground_hits} rejected for ground contact)"
+            )
 
-    print(f"Found {args.pool_size} valid configs out of {n_tried} tried "
-          f"({n_ground_hits} rejected for ground contact).")
+    print(
+        f"Found {args.pool_size} valid configs out of {n_tried} tried "
+        f"({n_ground_hits} rejected for ground contact)."
+    )
 
     sub_mats = [A.T @ A for A in pool_A]
     n_choose = max(args.n_configs, 12)  # >=12 for margin over the 10 unknowns
-    print(f"\nSelecting {n_choose} D-optimal configs (criterion: F/T regressor, 10 params) ...")
+    print(
+        f"\nSelecting {n_choose} D-optimal configs (criterion: F/T regressor, 10 params) ..."
+    )
     chosen = _run_detmax(sub_mats, n_choose, seed=args.seed)
 
     A_final = np.vstack([pool_A[i] for i in chosen])
     sv = np.linalg.svd(A_final, compute_uv=False)
     rank = np.linalg.matrix_rank(A_final)
-    print(f"\nSelected {len(chosen)} configs — regressor rank {rank}/10, "
-          f"condition number {sv[0]/sv[-1]:.2f}")
+    print(
+        f"\nSelected {len(chosen)} configs — regressor rank {rank}/10, "
+        f"condition number {sv[0] / sv[-1]:.2f}"
+    )
 
     output_data = {
         "calibration_joint_names": ACTIVE_JOINTS,
@@ -466,9 +516,17 @@ def main():
     if not args.no_viser:
         try:
             _run_viser_review(
-                model, visual_model, collision_model, data,
-                pool_active, chosen, tool_idx, ground_idx,
-                args.tool_length, args.tool_diameter, ACTIVE_JOINTS,
+                model,
+                visual_model,
+                collision_model,
+                data,
+                pool_active,
+                chosen,
+                tool_idx,
+                ground_idx,
+                args.tool_length,
+                args.tool_diameter,
+                ACTIVE_JOINTS,
             )
         except ImportError as e:
             print(f"\nViser/trimesh not available ({e}) — skipping visual review.")

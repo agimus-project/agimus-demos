@@ -18,18 +18,20 @@ simulation to see exactly that.
 
 Joint positions: --set arm_right_1_joint=0.5 ... (radians / metres); default all zero.
 """
+
 import argparse
 import os
 import sys
 import time
 
 import mujoco
-import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from publish_mjcf import urdf_to_mjcf  # noqa: E402
 
-_DEFAULT_URDF = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "urdf", "tiago_pro.urdf")
+_DEFAULT_URDF = os.path.join(
+    os.path.dirname(os.path.abspath(__file__)), "..", "urdf", "tiago_pro.urdf"
+)
 
 
 def build_model(urdf_path: str):
@@ -48,12 +50,26 @@ def set_joints(model, data, assignments):
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     ap.add_argument("--urdf", default=_DEFAULT_URDF)
-    ap.add_argument("--collision", action="store_true", help="also show the collision geoms (group 0)")
-    ap.add_argument("--physics", action="store_true", help="step the simulation (unactuated: it sags)")
-    ap.add_argument("--set", nargs="*", metavar="JOINT=VALUE", help="initial joint positions")
-    ap.add_argument("--png", metavar="FILE", help="render one image and exit (no window)")
+    ap.add_argument(
+        "--collision",
+        action="store_true",
+        help="also show the collision geoms (group 0)",
+    )
+    ap.add_argument(
+        "--physics",
+        action="store_true",
+        help="step the simulation (unactuated: it sags)",
+    )
+    ap.add_argument(
+        "--set", nargs="*", metavar="JOINT=VALUE", help="initial joint positions"
+    )
+    ap.add_argument(
+        "--png", metavar="FILE", help="render one image and exit (no window)"
+    )
     ap.add_argument("--save-mjcf", metavar="FILE", help="write the generated MJCF")
     args = ap.parse_args()
 
@@ -65,8 +81,10 @@ def main() -> int:
     data = mujoco.MjData(model)
     set_joints(model, data, args.set)
     mujoco.mj_forward(model, data)
-    print(f"Loaded: {model.nbody} bodies, {model.njnt} joints, {model.ngeom} geoms, "
-          f"{model.nmesh} meshes, {model.body_mass.sum():.1f} kg")
+    print(
+        f"Loaded: {model.nbody} bodies, {model.njnt} joints, {model.ngeom} geoms, "
+        f"{model.nmesh} meshes, {model.body_mass.sum():.1f} kg"
+    )
 
     # Visual meshes are group 1, collision meshes group 0 (MuJoCo's URDF importer).
     show_groups = [1] + ([0] if args.collision else [])

@@ -179,8 +179,8 @@ ControlFilterNode::ControlFilterNode(const rclcpp::NodeOptions& options)
 
   const double stats_period =
       params_.realtime.stats_period > 0.0 ? params_.realtime.stats_period : 1.0;
-  stats_timer_ = create_wall_timer(
-      std::chrono::duration<double>(stats_period), [this]() { report_stats(); });
+  stats_timer_ = create_wall_timer(std::chrono::duration<double>(stats_period),
+                                   [this]() { report_stats(); });
 
   if (get_parameter("use_sim_time").as_bool()) {
     // The simulation clock is not the wall clock: the loop follows /clock

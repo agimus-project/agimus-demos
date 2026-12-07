@@ -13,8 +13,8 @@ deburring_path_planner:
       gt<>: [0.0]
   hpp_handle_to_ee_rot:
     type: double_array
-    description: Rotation [rad] (roll, pitch, yaw) composed with every HPP handle frame
-      to obtain the tool frame at grasp. The tool frame z axis has to point into the hole.
+    description: Rotation [rad] (roll, pitch, yaw) composed with every HPP handle frame to
+      obtain the tool frame at grasp. The tool frame z axis has to point into the hole.
     default_value: [0.0, 0.0, 0.0]
     read_only: true
     validation:
@@ -34,8 +34,8 @@ deburring_path_planner:
     read_only: true
   measurement_frame_id:
     type: string
-    description: Name of the frame associated with force measurement (contact frame of
-      the OCP).
+    description: Name of the frame associated with force measurement (contact frame of the
+      OCP).
     read_only: true
   world_frame_id:
     type: string
@@ -55,10 +55,9 @@ deburring_path_planner:
   locked_joints:
     names:
       type: string_array
-      description: Joints of the robot locked at given values, both in HPP and in the
-        reduced pinocchio model used for forward kinematics (e.g. the torso and the
-        left arm). All other joints which are not moving are locked at their neutral
-        value.
+      description: Joints of the robot locked at given values, both in HPP and in the reduced
+        pinocchio model used for forward kinematics (e.g. the torso and the left arm). All
+        other joints which are not moving are locked at their neutral value.
       default_value: ['']
       read_only: true
     values:
@@ -69,8 +68,8 @@ deburring_path_planner:
   tuck:
     right_arm:
       type: double_array
-      description: Configuration of the moving joints reached when goal with handle name
-        `tuck` is requested. Can be changed at runtime.
+      description: Configuration of the moving joints reached when goal with handle name `tuck`
+        is requested. Can be changed at runtime.
       validation:
         not_empty<>: []
   visualization:
@@ -99,8 +98,8 @@ deburring_path_planner:
       read_only: true
     use_ocp_smoother_viser:
       type: bool
-      description: Whether to start a Viser viewer of the collision model and pairs
-        of the OCP smoother, showing the last planned path.
+      description: Whether to start a Viser viewer of the collision model and pairs of the
+        OCP smoother, showing the last planned path.
       default_value: false
       read_only: true
     ocp_smoother_viser_port:
@@ -400,7 +399,8 @@ deburring_path_planner:
           gt<>: [0.0]
       ik_iterations:
         type: int
-        description: Maximum number of iterations of the IK solved for every point of the line.
+        description: Maximum number of iterations of the IK solved for every point of the
+          line.
         default_value: 60
         read_only: true
         validation:
@@ -415,56 +415,52 @@ deburring_path_planner:
     metal_deburring_generator:
       force_gain_ramp_time:
         type: double
-        description: Time [s] of the ramp of the force weight
-          (`weights.deburring_motion.w_desired_force`) from 0 to its value before
-          the force is applied, and back to 0 once the force is released. The force
-          reference is `contact_force` during the ramp up and 0 during the ramp
-          down.
+        description: Time [s] of the ramp of the force weight (`weights.deburring_motion.w_desired_force`)
+          from 0 to its value before the force is applied, and back to 0 once the force is
+          released. The force reference is `contact_force` during the ramp up and 0 during
+          the ramp down.
         validation:
           gt_eq<>: [0.0]
       position_gain_ramp_time:
         type: double
-        description: Time [s] of the ramp of the tool position weight
-          (`weights.deburring_motion.w_frame_translation`, the rotation weight is
-          kept) from its value to 0 once the force weight is up, and back to its
-          value once the force reference is released, before the force weight
-          ramps down. The tool is handed over from position tracking to force
-          tracking and back without being left with neither.
+        description: Time [s] of the ramp of the tool position weight (`weights.deburring_motion.w_frame_translation`,
+          the rotation weight is kept) from its value to 0 once the force weight is up, and
+          back to its value once the force reference is released, before the force weight
+          ramps down. The tool is handed over from position tracking to force tracking and
+          back without being left with neither.
         default_value: 5.0
         validation:
           gt_eq<>: [0.0]
       release_backoff_distance:
         type: double
-        description: Distance [m] the tool is moved back along the insertion axis
-          once the contact is released. The tool position reference is anchored at
-          the measured tool pose when the position weight comes back (no motion
-          requested while the contact model is switched off), then moved back by
-          this distance over `release_backoff_time`, in free space. The following
-          retraction never goes deeper than that.
+        description: Distance [m] the tool is moved back along the insertion axis once the
+          contact is released. The tool position reference is anchored at the measured tool
+          pose when the position weight comes back (no motion requested while the contact
+          model is switched off), then moved back by this distance over `release_backoff_time`,
+          in free space. The following retraction never goes deeper than that.
         default_value: 0.003
         validation:
           gt_eq<>: [0.0]
       release_backoff_time:
         type: double
-        description: Time [s] of the smooth (quintic) backoff of the tool position
-          reference by `release_backoff_distance` once the contact model is
-          switched off. Slow enough for the MPC not to lunge when the arm breaks
-          free of the joint friction.
+        description: Time [s] of the smooth (quintic) backoff of the tool position reference
+          by `release_backoff_distance` once the contact model is switched off. Slow enough
+          for the MPC not to lunge when the arm breaks free of the joint friction.
         default_value: 3.0
         validation:
           gt_eq<>: [0.0]
       contact_force:
         type: double
-        description: Small force [N] applied before the force weight ramps up and
-          kept while it ramps up, so that the MPC keeps pushing the tool toward
-          the hole. Has to be lower or equal to `deburring_force`.
+        description: Small force [N] applied before the force weight ramps up and kept while
+          it ramps up, so that the MPC keeps pushing the tool toward the hole. Has to be lower
+          or equal to `deburring_force`.
         default_value: 0.1
         validation:
           gt_eq<>: [0.0]
       deburring_time:
         type: double
-        description: Time [s] the force and its weight are held at `deburring_force`
-          and full weight, between the force ramps.
+        description: Time [s] the force and its weight are held at `deburring_force` and full
+          weight, between the force ramps.
         validation:
           gt_eq<>: [0.0]
       deburring_force:
@@ -484,16 +480,15 @@ deburring_path_planner:
           gt<>: [0.0]
       release_hold_time:
         type: double
-        description: Time [s] the force weight is held after the force has gone
-          down to 0, before the force weight ramps down.
+        description: Time [s] the force weight is held after the force has gone down to 0,
+          before the force weight ramps down.
         default_value: 1.0
         validation:
           gt_eq<>: [0.0]
       settle_time:
         type: double
-        description: Time [s] the robot is held still with zero force and zero
-          force weight at the end of the deburring, so that the MPC settles
-          before switching to the retraction.
+        description: Time [s] the robot is held still with zero force and zero force weight
+          at the end of the deburring, so that the MPC settles before switching to the retraction.
         default_value: 2.0
         validation:
           gt_eq<>: [0.0]
