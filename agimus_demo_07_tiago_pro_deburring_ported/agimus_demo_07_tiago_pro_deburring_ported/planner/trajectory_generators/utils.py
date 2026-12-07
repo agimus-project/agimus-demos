@@ -87,8 +87,8 @@ def align_rotation_around_z(T_target: pin.SE3, R_reference: np.ndarray) -> pin.S
     """Rotate `T_target` around its own z axis so that its x axis is as close
     as possible to the one of `R_reference`.
 
-    The tool is axisymmetric, so only its axis is constrained by a handle.
-    Keeping the current rotation around it avoids spinning the wrist."""
+    The tool is axisymmetric: keeps the rotation of the reference around
+    the tool axis, which avoids spinning the tool joint."""
     R_rel = T_target.rotation.T @ R_reference
     theta = np.arctan2(R_rel[1, 0], R_rel[0, 0])
     R_z = pin.rpy.rpyToMatrix(np.array([0.0, 0.0, theta]))
@@ -208,7 +208,7 @@ def handle_targets(
 
     The handle frame (SRDF, in the object frame) is composed with
     `handle_to_tool`. The pregrasp is `clearance` back along the handle x axis.
-    The free rotation around the tool axis is aligned with `R_reference`.
+    The rotation around the tool axis is aligned with `R_reference`.
 
     Returns:
         (T_grasp, T_pregrasp) in the world frame.
@@ -218,3 +218,15 @@ def handle_targets(
     )
     offset = handle_to_tool.rotation.T @ np.array([-clearance, 0.0, 0.0])
     return T_grasp, T_grasp * pin.SE3(np.eye(3), offset)
+
+
+def limit_depth(pose: pin.SE3, limit_point: np.ndarray, axis: np.ndarray) -> pin.SE3:
+    """Returns `pose` with its translation moved back along `axis` so that it
+    is not deeper than `limit_point`, depth being measured along `axis`
+    (unit vector, pointing into the part). The rotation is kept. Returns
+    `pose` itself when it is already not deeper than the limit.
+    """
+    depth = float(np.dot(pose.translation - limit_point, axis))
+    if depth <= 0.0:
+        return pose
+    return pin.SE3(pose.rotation, pose.translation - depth * np.asarray(axis))

@@ -33,6 +33,20 @@ ament_auto_add_executable(force_sensor_filter_node
 target_link_libraries(force_sensor_filter_node force_sensor_filter)
 
 #
+# MPC command low-pass filter, between agimus_controller_node and the LFC.
+#
+generate_parameter_library(control_filter_parameters
+                           src/control_filter_parameters.yaml)
+
+ament_auto_add_library(
+  control_filter SHARED src/control_filter.cpp
+  include/${PROJECT_NAME}/control_filter.hpp)
+target_link_libraries(control_filter control_filter_parameters)
+
+ament_auto_add_executable(control_filter_node src/control_filter_main.cpp)
+target_link_libraries(control_filter_node control_filter)
+
+#
 # Build Python package.
 #
 generate_parameter_module(
@@ -56,6 +70,10 @@ include(CTest)
 if(BUILD_TESTING)
   find_package(ament_lint_auto REQUIRED)
   ament_auto_find_test_dependencies()
+
+  find_package(ament_cmake_gtest REQUIRED)
+  ament_add_gtest(test_control_filter test/test_control_filter.cpp)
+  target_link_libraries(test_control_filter control_filter)
 endif()
 
 #

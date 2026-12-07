@@ -41,10 +41,6 @@ deburring_path_planner:
     type: string
     description: Name of the frame used as a world reference (root of the robot URDF).
     read_only: true
-  deburred_object_frame_id:
-    type: string
-    description: Name of the frame associated to the deburred object.
-    read_only: true
   ocp_buffer_size:
     type: int
     default_value: 100
@@ -60,9 +56,9 @@ deburring_path_planner:
     names:
       type: string_array
       description: Joints of the robot locked at given values, both in HPP and in the
-        reduced pinocchio model used for forward kinematics (e.g. the tool joint
-        arm_right_7_joint). All other joints which are not moving are locked at their
-        neutral value.
+        reduced pinocchio model used for forward kinematics (e.g. the torso and the
+        left arm). All other joints which are not moving are locked at their neutral
+        value.
       default_value: ['']
       read_only: true
     values:
@@ -417,25 +413,63 @@ deburring_path_planner:
         validation:
           gt<>: [0.0]
     metal_deburring_generator:
-      positioning_time:
+      force_gain_ramp_time:
         type: double
-        description: Time [s] of the force ramp from 0 to `positioning_force`.
+        description: Time [s] of the ramp of the force weight
+          (`weights.deburring_motion.w_desired_force`) from 0 to its value before
+          the force is applied, and back to 0 once the force is released. The force
+          reference is `contact_force` during the ramp up and 0 during the ramp
+          down.
         validation:
-          gt<>: [0.0]
-      positioning_force:
+          gt_eq<>: [0.0]
+      position_gain_ramp_time:
         type: double
-        description: Force [N] applied while positioning the tool in the hole.
+        description: Time [s] of the ramp of the tool position weight
+          (`weights.deburring_motion.w_frame_translation`, the rotation weight is
+          kept) from its value to 0 once the force weight is up, and back to its
+          value once the force reference is released, before the force weight
+          ramps down. The tool is handed over from position tracking to force
+          tracking and back without being left with neither.
+        default_value: 5.0
+        validation:
+          gt_eq<>: [0.0]
+      release_backoff_distance:
+        type: double
+        description: Distance [m] the tool is moved back along the insertion axis
+          once the contact is released. The tool position reference is anchored at
+          the measured tool pose when the position weight comes back (no motion
+          requested while the contact model is switched off), then moved back by
+          this distance over `release_backoff_time`, in free space. The following
+          retraction never goes deeper than that.
+        default_value: 0.003
+        validation:
+          gt_eq<>: [0.0]
+      release_backoff_time:
+        type: double
+        description: Time [s] of the smooth (quintic) backoff of the tool position
+          reference by `release_backoff_distance` once the contact model is
+          switched off. Slow enough for the MPC not to lunge when the arm breaks
+          free of the joint friction.
+        default_value: 3.0
+        validation:
+          gt_eq<>: [0.0]
+      contact_force:
+        type: double
+        description: Small force [N] applied before the force weight ramps up and
+          kept while it ramps up, so that the MPC keeps pushing the tool toward
+          the hole. Has to be lower or equal to `deburring_force`.
+        default_value: 0.1
         validation:
           gt_eq<>: [0.0]
       deburring_time:
         type: double
-        description: Duration [s] of the deburring segment (ramp up, hold, ramp down).
+        description: Time [s] the force and its weight are held at `deburring_force`
+          and full weight, between the force ramps.
         validation:
-          gt<>: [0.0]
+          gt_eq<>: [0.0]
       deburring_force:
         type: double
-        description: Force [N] applied during deburring. Has to be greater or equal to
-          `positioning_force`.
+        description: Target force [N] applied during deburring.
         validation:
           gt_eq<>: [0.0]
       force_rate_up:
@@ -448,6 +482,21 @@ deburring_path_planner:
         description: Rate [N/s] of the force decrease.
         validation:
           gt<>: [0.0]
+      release_hold_time:
+        type: double
+        description: Time [s] the force weight is held after the force has gone
+          down to 0, before the force weight ramps down.
+        default_value: 1.0
+        validation:
+          gt_eq<>: [0.0]
+      settle_time:
+        type: double
+        description: Time [s] the robot is held still with zero force and zero
+          force weight at the end of the deburring, so that the MPC settles
+          before switching to the retraction.
+        default_value: 2.0
+        validation:
+          gt_eq<>: [0.0]
   weights:
     schedule:
       interpolation_time:

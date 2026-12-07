@@ -1,7 +1,6 @@
 #include "agimus_demo_07_tiago_pro_deburring_ported/force_sensor_filter.hpp"
 
 #include <cmath>
-#include <linear_feedback_controller_msgs/msg/contact.hpp>
 #include <pinocchio/algorithm/frames.hpp>
 #include <pinocchio/algorithm/joint-configuration.hpp>
 #include <pinocchio/algorithm/kinematics.hpp>
@@ -91,8 +90,14 @@ ForceSensorFilterNode::ForceSensorFilterNode(const rclcpp::NodeOptions& options)
   calibration_ = pinocchio::SE3(
       pinocchio::rpy::rpyToMatrix(calib.rpy[0], calib.rpy[1], calib.rpy[2]),
       xyz);
+  // Gravity wrench of the tool at the sensor origin: [F; c x F] with c the
+  // tool center of mass in the measurement frame (standard model, e.g. KTH
+  // force_torque_tools, iirob_filters). The filter of agimus_demos_controllers
+  // uses the measurement frame offset instead of c, which leaves the gravity
+  // torque uncompensated.
   calibration_trans_.topLeftCorner<3, 3>() = Eigen::Matrix3d::Identity();
-  calibration_trans_.bottomLeftCorner<3, 3>() = pinocchio::skew(xyz);
+  calibration_trans_.bottomLeftCorner<3, 3>() =
+      pinocchio::skew(to_vector3d(params_.calibration.com.xyz));
 
   std::array<double, 2> a;
   std::array<double, 3> b;
@@ -109,7 +114,6 @@ ForceSensorFilterNode::ForceSensorFilterNode(const rclcpp::NodeOptions& options)
   configure_contact_detector();
 
   const auto latched = rclcpp::QoS(1).transient_local().reliable();
-  const auto sensor_qos = rclcpp::QoS(10).best_effort();
   urdf_sub_ = create_subscription<std_msgs::msg::String>(
       "/robot_description", latched,
       [this](const std_msgs::msg::String& msg) { urdf_cb(msg); });
@@ -119,14 +123,8 @@ ForceSensorFilterNode::ForceSensorFilterNode(const rclcpp::NodeOptions& options)
   wrench_sub_ = create_subscription<geometry_msgs::msg::WrenchStamped>(
       params_.wrench_topic, 10,
       [this](const geometry_msgs::msg::WrenchStamped& msg) { wrench_cb(msg); });
-  sensor_sub_ =
-      create_subscription<linear_feedback_controller_msgs::msg::Sensor>(
-          "sensor", sensor_qos,
-          [this](linear_feedback_controller_msgs::msg::Sensor::UniquePtr msg) {
-            sensor_cb(std::move(msg));
-          });
-  pub_ = create_publisher<linear_feedback_controller_msgs::msg::Sensor>(
-      "sensor_with_force", sensor_qos);
+  // Filtered, gravity compensated wrench, read by agimus_controller_node
+  // (its `wrench` input). The LFC Sensor message is not republished.
   wrench_pub_ = create_publisher<geometry_msgs::msg::WrenchStamped>(
       "~/wrench", rclcpp::SystemDefaultsQoS());
   contact_pub_ = create_publisher<std_msgs::msg::Bool>(
@@ -231,11 +229,12 @@ void ForceSensorFilterNode::calibrate_sensor_cb(
     std::shared_ptr<std_srvs::srv::Trigger::Response> response) {
   RCLCPP_INFO(get_logger(), "Calibrating sensor bias.");
 
-  // Time expected for the calibration, with some slack.
-  const double calibration_time_slack = 1.05;
+  // The wrench comes from the robot over the network: twice the nominal
+  // sampling time plus 1 s of jitter (5 % of slack, as in the controller of
+  // agimus_demos_controllers, made every call time out).
   const auto timeout = std::chrono::duration<double>(
-      params_.bias_measurement_samples / params_.filter_sample_rate_hz *
-      calibration_time_slack);
+      2.0 * params_.bias_measurement_samples / params_.filter_sample_rate_hz +
+      1.0);
   const auto start_time = std::chrono::steady_clock::now();
 
   bias_computed_ = false;
@@ -295,7 +294,6 @@ void ForceSensorFilterNode::wrench_cb(
                          "Non finite wrench sample ignored.");
     return;
   }
-  last_wrench_time_ = std::chrono::steady_clock::now();
   if (params_.invert_forces) {
     force = -force;
   }
@@ -317,48 +315,35 @@ void ForceSensorFilterNode::wrench_cb(
   for (std::size_t i = 0; i < 6; i++) {
     f_out[i] = filters_[i].update(f_out[i]);
   }
-  filtered_wrench_ = f_out;
+
+  // Bias, gravity compensation and filtering are done in the sensor axes
+  // (LOCAL). The published wrench is expressed in the frame of the contact
+  // model of the OCP (`ref` of ocp_definition_file.yaml), since
+  // agimus_controller_node feeds it as is into x0.f. LOCAL_WORLD_ALIGNED keeps
+  // the origin of the measurement frame: force and torque are only rotated.
+  Vector6d f_pub = f_out;
+  if (params_.reference_frame == "LOCAL_WORLD_ALIGNED") {
+    const Eigen::Matrix3d R = T_frame.rotation() * calibration_.rotation();
+    f_pub.head<3>() = R * f_out.head<3>();
+    f_pub.tail<3>() = R * f_out.tail<3>();
+  }
 
   geometry_msgs::msg::WrenchStamped wrench_msg;
   wrench_msg.header.stamp = msg.header.stamp;
+  // Origin of the wrench. With LOCAL_WORLD_ALIGNED the axes are the world
+  // ones, not the ones of this frame (RViz shows the arrow in this frame).
   wrench_msg.header.frame_id = params_.measurement_frame_id;
-  wrench_msg.wrench = to_wrench_msg(f_out);
+  wrench_msg.wrench = to_wrench_msg(f_pub);
   wrench_pub_->publish(wrench_msg);
 
+  // Informative only: the MPC switches to the contact regime from the force
+  // weights of its reference, not from this detection. Done in the sensor
+  // axes (LOCAL), so that axis_mask selects the tool axis.
   contact_detector_.update(pinocchio::Force(f_out));
   in_contact_ = contact_detector_.in_contact();
   std_msgs::msg::Bool contact_msg;
   contact_msg.data = in_contact_;
   contact_pub_->publish(contact_msg);
-}
-
-bool ForceSensorFilterNode::is_wrench_fresh() const {
-  return last_wrench_time_ &&
-         std::chrono::duration<double>(std::chrono::steady_clock::now() -
-                                       *last_wrench_time_)
-                 .count() < params_.wrench_timeout;
-}
-
-void ForceSensorFilterNode::sensor_cb(
-    linear_feedback_controller_msgs::msg::Sensor::UniquePtr msg) {
-  std::lock_guard<std::mutex> lock(mutex_);
-  if (filtered_wrench_) {
-    if (is_wrench_fresh()) {
-      linear_feedback_controller_msgs::msg::Contact contact;
-      contact.active = in_contact_;
-      contact.name = params_.contact_name;
-      contact.wrench = to_wrench_msg(*filtered_wrench_);
-      msg->contacts.push_back(contact);
-    } else {
-      RCLCPP_ERROR_THROTTLE(get_logger(), *get_clock(), 2000,
-                            "No wrench for more than %.3f s: contact dropped.",
-                            params_.wrench_timeout);
-      contact_detector_ = agimus_demos_controllers::ContactDetector();
-      configure_contact_detector();
-      in_contact_ = false;
-    }
-  }
-  pub_->publish(std::move(msg));
 }
 
 }  // namespace agimus_demo_07_tiago_pro_deburring_ported

@@ -2,7 +2,7 @@
 <!--
   Tracked-force view, copied from agimus_demo_07_deburring/plotjuggler/plotjuggler_view.xml
   (Panda) and remapped to the TIAGo Pro topics:
-    measured : /sensor_with_force contacts[0].wrench.force  (force_sensor_filter.py: filtered,
+    measured : /force_sensor_filter/wrench wrench.force  (force_sensor_filter: filtered,
                gravity-compensated, wrist_right_ft_sensor_link frame; + z = pushing)
     target   : /mpc_input ee_inputs[1].force.force.z  (orchestrator.py metal_deburring force profile,
                sent as -F, so shown with the Absolute transform, as in the Panda layout)
@@ -17,21 +17,21 @@
       <plot line_width="1.0" flip_y="false" mode="TimeSeries" flip_x="false">
        <range right="7.325736" bottom="-40.000000" top="40.000000" left="2.320803"/>
        <limitY max="40" min="-40"/>
-       <curve color="#1f77b4" name="/sensor_with_force/contacts[0]/wrench/force/x"/>
+       <curve color="#1f77b4" name="/force_sensor_filter/wrench/wrench/force/x"/>
       </plot>
      </DockArea>
      <DockArea name="...">
       <plot line_width="1.0" flip_y="false" mode="TimeSeries" flip_x="false">
        <range right="7.325736" bottom="-40.000000" top="40.000000" left="2.320803"/>
        <limitY max="40" min="-40"/>
-       <curve color="#d62728" name="/sensor_with_force/contacts[0]/wrench/force/y"/>
+       <curve color="#d62728" name="/force_sensor_filter/wrench/wrench/force/y"/>
       </plot>
      </DockArea>
      <DockArea name="...">
       <plot line_width="1.0" flip_y="false" mode="TimeSeries" flip_x="false">
        <range right="7.325736" bottom="-1.000000" top="20.000000" left="2.320803"/>
        <limitY max="20" min="-1"/>
-       <curve color="#1ac938" name="/sensor_with_force/contacts[0]/wrench/force/z"/>
+       <curve color="#1ac938" name="/force_sensor_filter/wrench/wrench/force/z"/>
        <curve color="#1f77b4" name="/mpc_input/ee_inputs[1]/force/force/z">
         <transform alias="/mpc_input/ee_inputs[1]/force/force/z[Absolute]" name="Absolute"/>
        </curve>
@@ -65,7 +65,7 @@
    <max_array_size value="100"/>
    <boolean_strings_to_number value="true"/>
    <remove_suffix_from_strings value="true"/>
-   <selected_topics value="/sensor_with_force;/mpc_input"/>
+   <selected_topics value="/force_sensor_filter/wrench;/mpc_input"/>
   </plugin>
   <plugin ID="UDP Server"/>
   <plugin ID="WebSocket Server"/>

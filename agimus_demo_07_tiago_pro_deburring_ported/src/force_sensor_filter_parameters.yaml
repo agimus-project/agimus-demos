@@ -14,13 +14,17 @@ force_sensor_filter:
     read_only: true
     validation:
       not_empty<>: []
-  contact_name:
+  reference_frame:
     type: string
-    default_value: wrist_right_ft_sensor_link
-    description: Name of the contact added to the LFC Sensor message.
+    default_value: LOCAL
+    description: Pinocchio reference frame of the published wrench, at the origin
+      of the (calibrated) measurement frame. LOCAL keeps the sensor axes,
+      LOCAL_WORLD_ALIGNED rotates the force and torque into the world axes.
+      Must match the `ref` of the contact model of the OCP, as the wrench is
+      fed as is into x0.f.
     read_only: true
     validation:
-      not_empty<>: []
+      one_of<>: [["LOCAL", "LOCAL_WORLD_ALIGNED"]]
   gravity_vector:
     type: double_array
     default_value: [0.0, 0.0, 9.81]
@@ -52,14 +56,6 @@ force_sensor_filter:
     default_value: 1000.0
     description: Sample rate [Hz] assumed for the Butterworth filter design. Must
       be more than twice filter_cutoff_hz.
-    read_only: true
-    validation:
-      gt<>: [0.0]
-  wrench_timeout:
-    type: double
-    default_value: 0.1
-    description: Without a wrench sample for this long [s] the contact is dropped
-      from sensor_with_force (stale sensor, publisher stopped).
     read_only: true
     validation:
       gt<>: [0.0]
@@ -95,6 +91,7 @@ force_sensor_filter:
         type: double_array
         default_value: [0.0, 0.0, 0.0]
         description: Calibrated offset [m] applied to the measurement reference frame.
+          Not used by the gravity compensation (rotation only).
         read_only: true
         validation:
           fixed_size<>: [3]
@@ -110,7 +107,7 @@ force_sensor_filter:
         type: double_array
         default_value: [0.0, 0.0, 0.0]
         description: Calibrated offset [m] between measurement frame and center of mass of
-          the end effector.
+          the end effector. Lever arm of the gravity torque removed from the wrench.
         read_only: true
         validation:
           fixed_size<>: [3]

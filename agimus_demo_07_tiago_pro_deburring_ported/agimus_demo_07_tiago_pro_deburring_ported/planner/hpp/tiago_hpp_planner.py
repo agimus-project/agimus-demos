@@ -39,6 +39,15 @@ DEBURRING_TOOL_URDF = (
 
 FREE_LOOP_TRANSITION = "Loop | f"
 
+# Security margin between the robot base and the right arm links [m]. The
+# robot is anchored, so its base (base_link, wheels, suspensions, lasers,
+# torso base / fixed column) is attached to the `universe` joint. HPP margins
+# are per joint pair, so the ground, also on `universe`, gets it as well.
+# arm_right_1/2 are left out: they sit next to the torso column.
+BASE_ARM_SECURITY_MARGIN = 0.02
+BASE_JOINT = "universe"
+BASE_MARGIN_ARM_JOINTS = [f"arm_right_{i}_joint" for i in range(3, 8)]
+
 # Measured joints can sit slightly past a limit (joint resting on its stop,
 # encoder noise), HPP rejects such configurations as out of range.
 JOINT_LIMIT_TOLERANCE = 1e-3  # [rad]
@@ -214,13 +223,14 @@ class TiagoHPPPlanner:
         if missing:
             raise RuntimeError(f"Handles {missing} not found in the object SRDF.")
 
-        # The tool frame z axis points into the hole. Rotation around it is left
-        # free: the spindle is axisymmetric and, with the tool joint locked,
-        # constraining it would leave the 6 arm joints no redundancy.
+        # The tool frame z axis points into the hole. The full 6D pose is
+        # constrained, as in the fixed demo: the tool z axis is the axis of
+        # arm_right_7_joint, so a free rotation around it would leave the tool
+        # joint undetermined. The 7 arm joints keep one degree of redundancy.
         for name in self._handles:
             handle = robot.handles()[f"{prefix}{name}"]
             handle.localPosition = handle.localPosition * self._handle_to_tool
-            handle.mask = [True, True, True, True, True, False]
+            handle.mask = [True, True, True, True, True, True]
             handle.approachingDirection = np.array([0.0, 0.0, 1.0])
 
         self._q_idx = [self._joint_idx_q(j) for j in self._moving_joints]
@@ -282,7 +292,7 @@ class TiagoHPPPlanner:
             joint = model.joints[model.getJointId(hpp_name)]
             return LockedJoint(robot, hpp_name, joint_configuration(joint, value), cts)
 
-        # Every robot joint which is not moving (the tool joint included) is
+        # Every robot joint which is not moving (torso, left arm, spindle...) is
         # locked at its `locked_joints` value, else at 0.
         free = set(self._moving_joints)
         locked = []
@@ -304,6 +314,19 @@ class TiagoHPPPlanner:
             self._robot_name, self._object_name, self._security_margin
         )
         sm.apply()
+
+        # Keep the arm further from the robot base on every planned transition.
+        planned_transitions = [self._free_transition] + [
+            t for pair in self._transitions.values() for t in pair
+        ]
+        for name in BASE_MARGIN_ARM_JOINTS:
+            hpp_name = self._hpp_name(name)
+            if model.getJointId(hpp_name) >= model.njoints:
+                raise RuntimeError(f"Joint '{name}' not found in the HPP model.")
+            for transition in planned_transitions:
+                graph.setSecurityMarginForTransition(
+                    transition, hpp_name, BASE_JOINT, BASE_ARM_SECURITY_MARGIN
+                )
 
         object_root = f"{self._object_name}/root_joint"
         robot_joints = [name for name in model.names if name.startswith(prefix)]
@@ -424,9 +447,12 @@ class TiagoHPPPlanner:
             q_init = self.full_config(q_arm)
             self._check_config(q_init, "Initial")
 
+            # Same as the fixed demo: the first pregrasp which projects and is
+            # collision free is kept, its grasp is computed afterwards and a
+            # failure of the grasp is not retried with another pregrasp.
             shooter = self.problem.configurationShooter()
-            qpg = qg = None
-            n_ik_fail = n_col_fail = n_grasp_fail = 0
+            qpg = None
+            n_ik_fail = n_col_fail = 0
             for _ in range(self._max_attempts):
                 res, q_cand, _ = self.graph.generateTargetConfig(
                     approach, q_init, shooter.shoot()
@@ -438,21 +464,17 @@ class TiagoHPPPlanner:
                 if not res:
                     n_col_fail += 1
                     continue
-                # A pregrasp is only usable if its grasp configuration projects
-                # (e.g. joint limits along the insertion): else try another one.
-                res, qg_cand, _ = self.graph.generateTargetConfig(insert, q_cand, q_cand)
-                if not res:
-                    n_grasp_fail += 1
-                    continue
-                qpg, qg = q_cand, qg_cand
+                qpg = q_cand
                 break
             if qpg is None:
                 raise RuntimeError(
-                    f"Failed to find a collision-free pregrasp with a valid grasp for "
-                    f"'{handle}' in {self._max_attempts} attempts (IK failures: "
-                    f"{n_ik_fail}, collisions: {n_col_fail}, grasp failures: "
-                    f"{n_grasp_fail})."
+                    f"Failed to find a collision-free pregrasp for '{handle}' in "
+                    f"{self._max_attempts} attempts (IK failures: {n_ik_fail}, "
+                    f"collisions: {n_col_fail})."
                 )
+            res, qg, _ = self.graph.generateTargetConfig(insert, qpg, qpg)
+            if not res:
+                raise RuntimeError(f"Failed to generate the grasp of '{handle}'.")
             self._info(f"Planning approach to '{handle}'...")
             path = self._plan(approach, q_init, qpg, f"approach to '{handle}'")
         self._show_path(path)
@@ -534,7 +556,8 @@ class TiagoHPPPlanner:
             "HPP geometry model.\n\n"
             f"Security margins: robot / object {self._security_margin * 1e3:.0f} mm, "
             f"tool on approach and free motions {self._approach_tool_margin * 1e3:.0f} mm, "
-            "none on insertion."
+            "none on insertion. Robot base / arm_right_3..7 "
+            f"{BASE_ARM_SECURITY_MARGIN * 1e3:.0f} mm."
         )
         self._collision_viewer = CollisionViser(
             title="HPP collision model",

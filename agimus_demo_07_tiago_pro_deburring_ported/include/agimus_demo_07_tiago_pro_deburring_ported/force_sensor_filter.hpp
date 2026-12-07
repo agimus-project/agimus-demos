@@ -7,7 +7,6 @@
 #include <chrono>
 #include <control_msgs/msg/dynamic_joint_state.hpp>
 #include <geometry_msgs/msg/wrench_stamped.hpp>
-#include <linear_feedback_controller_msgs/msg/sensor.hpp>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -50,8 +49,9 @@ void butterworth2(const double cutoff_hz, const double sample_rate_hz,
 
 // Topic based version of agimus_demos_controllers::FTCalibrationFilter.
 // Removes the sensor bias and the tool weight from the F/T sensor wrench,
-// low-pass filters it, detects the contact and adds it to the LFC `Sensor`
-// message republished on `sensor_with_force`.
+// low-pass filters it and publishes it on `~/wrench` (read by
+// agimus_controller_node). The contact detection is published on
+// `~/contact` for information only.
 class ForceSensorFilterNode : public rclcpp::Node {
  public:
   explicit ForceSensorFilterNode(
@@ -61,7 +61,6 @@ class ForceSensorFilterNode : public rclcpp::Node {
   void urdf_cb(const std_msgs::msg::String& msg);
   void js_cb(const control_msgs::msg::DynamicJointState& msg);
   void wrench_cb(const geometry_msgs::msg::WrenchStamped& msg);
-  void sensor_cb(linear_feedback_controller_msgs::msg::Sensor::UniquePtr msg);
   void calibrate_sensor_cb(
       const std::shared_ptr<std_srvs::srv::Trigger::Request> request,
       std::shared_ptr<std_srvs::srv::Trigger::Response> response);
@@ -69,7 +68,6 @@ class ForceSensorFilterNode : public rclcpp::Node {
   void configure_contact_detector();
   // Returns true once the bias is estimated.
   bool update_bias(const Vector6d& wrench);
-  bool is_wrench_fresh() const;
 
   std::shared_ptr<force_sensor_filter::ParamListener> param_listener_;
   force_sensor_filter::Params params_;
@@ -93,17 +91,11 @@ class ForceSensorFilterNode : public rclcpp::Node {
   std::array<Biquad, 6> filters_;
   agimus_demos_controllers::ContactDetector contact_detector_;
   bool in_contact_ = false;
-  std::optional<Vector6d> filtered_wrench_;
-  std::optional<std::chrono::steady_clock::time_point> last_wrench_time_;
 
   rclcpp::Subscription<std_msgs::msg::String>::SharedPtr urdf_sub_;
   rclcpp::Subscription<control_msgs::msg::DynamicJointState>::SharedPtr js_sub_;
   rclcpp::Subscription<geometry_msgs::msg::WrenchStamped>::SharedPtr
       wrench_sub_;
-  rclcpp::Subscription<linear_feedback_controller_msgs::msg::Sensor>::SharedPtr
-      sensor_sub_;
-  rclcpp::Publisher<linear_feedback_controller_msgs::msg::Sensor>::SharedPtr
-      pub_;
   rclcpp::Publisher<geometry_msgs::msg::WrenchStamped>::SharedPtr wrench_pub_;
   rclcpp::Publisher<std_msgs::msg::Bool>::SharedPtr contact_pub_;
   rclcpp::CallbackGroup::SharedPtr calibrate_group_;

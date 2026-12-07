@@ -17,11 +17,17 @@ sequencer_node ──action──> deburring_path_planner_node (HPP via pyhpp)
                               │ MpcInput stream on /mpc_input (flow control on /mpc_buffer_size)
                               │ spindle speed on /gripper_right_forward_controller_vel/commands
                               v
-                           agimus_controller_node (MPC) <── sensor_with_force <── force_sensor_filter_node (C++)
-                              │ /control
-                              v
+                           agimus_controller_node (MPC) <── /force_sensor_filter/wrench <── force_sensor_filter_node (C++)
+                              │ /control                   ^
+                              v                            │ /sensor (robot state)
                            linear_feedback_controller (on the robot)
 ```
+
+The MPC takes the latest robot state (`/sensor`, LFC) and the latest
+measured force (`/force_sensor_filter/wrench`) at the start of every cycle.
+Its contact regime (soft contact dynamics, force box constraint) is on while
+the force weight of the reference (`w_force` of `/mpc_input`) is above 1e-9,
+the contact detection of the force filter (`~/contact`) is only informative.
 
 Sequence for every hole (Panda demo logic):
 
@@ -40,8 +46,8 @@ Differences with the Panda planner:
 |---|---|---|
 | HPP API | CORBA (`hpp.corbaserver`) | `pyhpp`, model/graph from the fixed TIAGo demo |
 | Deburring tool | rotation of the last arm joint | separate spindle on its own topic |
-| Moving joints | 7 | 6: `arm_right_7_joint` locked in HPP, the planner and the MPC (removed from the LFC moving joints) |
-| Handle rotation | full 6D | rotation around the tool axis left free |
+| Moving joints | 7 | 7: the right arm, `arm_right_1_joint` to `arm_right_7_joint` (HPP, the planner and the MPC) |
+| Handle rotation | full 6D | full 6D (the tool axis is the axis of `arm_right_7_joint`) |
 | MPC | agimus_pytroller (`MpcInputArray`) | agimus_controller_node (`MpcInput`, monotonic `id`) |
 | OCP time step | 0.002 s | 0.005 s |
 | Weights / forces | Panda values | fixed TIAGo demo values, no nullspace cost |
@@ -54,23 +60,37 @@ smoother base classes, `BasicInterpolationSmoother`, `OCPSmoother` and
 hard-codes 7 joints). The pylone handles are read from the Panda
 `environment/pylone.srdf`.
 
-## Locked tool joint
+## LFC configuration
 
-The MPC takes its joints from the LFC parameter `moving_joint_names`. The LFC /
-JSE parameters stay in `agimus_demos_common/config/tiago_pro`;
-[config/lfc_override_params.yaml](config/lfc_override_params.yaml) (real robot)
-and [config/lfc_override_simu_params.yaml](config/lfc_override_simu_params.yaml)
-(simulation) only override the moving joints and interfaces to drop
-`arm_right_7_joint`. They are loaded after the common files through the
-`lfc_override_params_file` argument of `tiago_pro_common.launch.py`.
+The LFC and the JSE use exactly the configuration of the fixed demo: the
+parameter files of `agimus_demos_common/config/tiago_pro` (real robot:
+`linear_feedback_controller_params.yaml` and
+`joint_state_estimator_params.yaml`; simulation: their `*_simu_params.yaml`),
+without override. The LFC commands the 7 joints of the right arm. On the real
+robot the common file sets `feedback_gain_scale: 0.0` (the LFC applies the MPC
+feedforward only) and `contact_force_feedback.n_directions: 0`;
+agimus_controller drops the force columns of the Riccati gain to match.
 
-`arm_right_7_joint` is held by its own position controller,
-[config/arm_right_7_joint_position_controller.yaml](config/arm_right_7_joint_position_controller.yaml)
-(joint trajectory controller, spawned inactive by the launch file). The sequencer
-activates it in the same switch as the LFC (in simulation it replaces the
-`arm_right_7_joint_inertia_shaping_controller` passthrough), then drives the joint
-to the value locked in the planner and MPC models (`locked_joints`, 0.0) before
-planning. It also takes the reaction torque of the spindle around the tool axis.
+The MPC optimizes the same 7 joints, `arm_right_1_joint` to
+`arm_right_7_joint`, as in the fixed demo: no `mpc_moving_joint_names` /
+`locked_joints` in
+[config/agimus_controller_params.yaml](config/agimus_controller_params.yaml),
+so no joint is locked in the MPC model and the standard agimus_controller is
+enough. The planner moves the same 7 joints (`moving_joints` of
+[config/deburring_path_planner_params.yaml](config/deburring_path_planner_params.yaml));
+only the torso and the left arm are locked (`locked_joints`). As the tool axis
+is the axis of `arm_right_7_joint`, HPP constrains the full 6D pose of the
+handles (a free rotation around the tool axis would leave the tool joint
+undetermined); the 7 joints keep one degree of redundancy.
+
+Earlier versions locked `arm_right_7_joint` at 0.0 in HPP, the planner and the
+MPC and held it with a stiff PD added by agimus_controller.
+
+Previous versions removed `arm_right_7_joint` from the LFC and held it with a
+joint trajectory controller on its position interface, then overrode the LFC
+parameters (`feedback_gain_scale: 1.0`, contact force feedback). On the robot
+the controller manager loop stalled (LFC update up to 94 ms) shortly after the
+LFC activation and the EtherCAT boards of all the actuators failed.
 
 ## Build
 
@@ -100,8 +120,8 @@ ros2 run agimus_demo_07_tiago_pro_deburring_ported sequencer_node --force-weight
 With `use_gazebo:=true` the launch file also loads the `*_simu_params.yaml`
 files of `config/`: MPC solve timer at 50 Hz and a 2 s reference lead (the MPC
 node takes its references in late at 200 Hz with Gazebo on the same
-computer), force filter sign and simulated tool inertia, effort controlled
-joint 7. Start with `use_force_feedback:=false`.
+computer), force filter sign and simulated tool inertia.
+Start with `use_force_feedback:=false`.
 
 Known simulation limits: the arm joints have 1 Nm Coulomb friction in Gazebo,
 so with the (unchanged) MPC gains the tool stays ~30 mm from its reference
@@ -119,15 +139,16 @@ needed anymore:
 ros2 launch agimus_demo_07_tiago_pro_deburring_ported bringup.launch.py robot_ip:=<tiago ip>
 ```
 
-With `robot_ip` set, the launch file first checks the robot is reachable and
-ssh keys are exchanged with `pal@<robot_ip>`, copies the JSE / LFC parameters of
-`agimus_demos_common/config/tiago_pro`, `config/lfc_override_params.yaml` and
-`config/arm_right_7_joint_position_controller.yaml` to
-`/tmp` on this computer (checked by the spawner) and on the robot (read by the
-controller manager), attempts to unload the LFC/JSE and tool joint controllers
-left from a previous run, then starts the spawners. Reachability and copy
-failures stop the launch. The unload step ignores errors, so verify the
-effective parameters on a second launch.
+`robot_ip` is required on the real robot. As in the panda demo, the launch file
+first checks the robot is reachable and ssh keys are exchanged with
+`pal@<robot_ip>`, then scp's the JSE / LFC parameters of
+`agimus_demos_common/config/tiago_pro` directly to `/tmp` on the robot (nothing is copied on this computer). It then
+attempts to unload the LFC/JSE controllers (and the
+`arm_right_7_joint_position_controller` of previous versions) left from a
+previous run and runs the spawners on the robot over ssh (`bash -ic`, so the ROS
+environment of `pal`'s `.bashrc` is used). Reachability, copy and spawn failures
+stop the launch. The unload step ignores errors, so verify the effective
+parameters on a second launch.
 
 ## Sequencer
 
@@ -136,11 +157,11 @@ ros2 run agimus_demo_07_tiago_pro_deburring_ported sequencer_node [--hole NAME .
 ```
 
 * answers are explicit (`y`/`yes`, `n`/`no`; end of input means no),
-* asks to activate `linear_feedback_controller` + `joint_state_estimator` and
-  `arm_right_7_joint_position_controller` (instead of `arm_right_controller`),
-  drives `arm_right_7_joint` to its locked value, and activates the spindle
+* asks to activate `linear_feedback_controller` + `joint_state_estimator`
+  (instead of `arm_right_controller`), and activates the spindle
   velocity controller (failure stops the sequencer, unless `--no-spindle`),
-* for each hole of `WEIGHTED_HANDLES` (`hole_right_25`, `hole_right_24`;
+* for each hole of `WEIGHTED_HANDLES` (`hole_right_25`, the only handle
+  of `hpp/pylone.srdf`;
   `--force-weight` overrides the force weight): sets the
   deburring force weight, plans with execution paused, shows the path in RViz
   (`/hpp_path` in the default namespace) and Viser (`use_viser:=true`), asks
@@ -186,11 +207,27 @@ sent to the MPC keep their weights, so a change takes effect after
 
 ## Recording
 
+`bringup.launch.py` records a rosbag from the start of the launch (controller
+activation and MPC start included) to `src/rosbags/deburring_<date>_<time>`
+relative to the directory the launch was run from (`<ws>/src/rosbags` when run
+from the workspace root), closed on Ctrl-C. Disable it with
+`record_rosbag:=false`, change the directory with `rosbag_dir:=<dir>` (relative
+or absolute).
+
+`rosbag_profile:=light` (default) only records the topics published on this
+computer or at low rate by the robot: MPC references, `/control`, the measured
+state at the MPC rate (`/ocp_x0`), joint states, diagnostics (controller
+execution times included) and logs. `rosbag_profile:=full` also records the
+1 kHz robot topics (`/sensor`, `/lfc_debug`, F/T wrench, ...). `/sensor` is
+published from the real time loop of the LFC: on the robot, remote subscribers
+to it were followed by stalls of that loop, so only use `full` when needed. To record manually:
+
 ```bash
-ros2 run agimus_demo_07_tiago_pro_deburring_ported record_rosbag.sh [output_name]
+ros2 run agimus_demo_07_tiago_pro_deburring_ported record_rosbag.sh [--light] [output_name]
 ```
 
-Records the force, MPC and LFC topics (see [scripts/record_rosbag.sh](scripts/record_rosbag.sh))
+Records the force, MPC and LFC topics, the joint states, the low level
+diagnostics and the logs (see [scripts/record_rosbag.sh](scripts/record_rosbag.sh))
 until Ctrl-C. Use PlotJuggler (`use_plotjuggler:=true`,
 [plotjuggler/plotjuggler_view.xml](plotjuggler/plotjuggler_view.xml)) to inspect them.
 
@@ -201,6 +238,12 @@ between two handles are saved to and loaded from `precomputed_trajectories/metal
 of the package share directory (`<previous handle>_to_<handle>.pickle`, including
 `*_to_tuck`). `precomputed_replay_speed_scale` (> 1.0 is faster) scales their replay.
 
+The first motion after the planner starts, from the initial configuration, is
+saved as `none_to_<handle>.pickle`. It is only reused when the robot starts
+within 0.05 rad (each joint, `MAX_INITIAL_CONFIGURATION_ERROR`) of the
+configuration it was planned from; otherwise it is replanned and the file is
+overwritten.
+
 Holes have to be registered in the HPP graph:
 `generators_params.hpp_generator.handles` in
 [config/deburring_path_planner_params.yaml](config/deburring_path_planner_params.yaml)
@@ -210,12 +253,35 @@ Holes have to be registered in the HPP graph:
 
 | Argument | Default | Description |
 |---|---|---|
-| `use_force_feedback` | `true` | Force sensor filter + `sensor_with_force` input of the MPC |
+| `use_force_feedback` | `true` | Launches the force sensor filter, its `~/wrench` is the measured force of the MPC; `false`: no filter, the MPC uses a zero measured force. The MPC reads the robot state from `/sensor` in both cases |
 | `smooth_with_ocp` | `false` | Refine HPP paths with the OCP smoother |
 | `use_viser` | `false` | Viser viewer looping the last planned path |
 | `use_collision_viser` | `false` | Collision debug windows of the MPC (8081) and the OCP smoother (8082) |
 | `use_precomputed_trajectories` | `false` | Save / reuse trajectories between handles |
 | `precomputed_replay_speed_scale` | `1.0` | Replay speed of precomputed trajectories |
+| `launch_planner` | `true` | Start the planner from the bringup (`false`: run `planner.launch.py` separately, it also starts RViz) |
+
+### Running the planner alone
+
+To restart the planner without restarting the robot and the MPC, start the
+bringup without it and launch it from its own launch file:
+
+```bash
+# Terminal 1
+ros2 launch agimus_demo_07_tiago_pro_deburring_ported bringup.launch.py launch_planner:=false ...
+# Terminal 2 (Ctrl-C and relaunch at will)
+ros2 launch agimus_demo_07_tiago_pro_deburring_ported planner.launch.py [use_gazebo:=true]
+```
+
+`planner.launch.py` only starts `deburring_path_planner_node`, with the same
+parameters and remappings as the bringup, and RViz (`use_rviz`, default `true`,
+`rviz_config_path`). With `launch_planner:=false` the bringup does not start
+RViz, whatever `use_rviz`. It waits for the topics published
+by the bringup (robot / environment descriptions, joint states, buffer size
+of agimus_controller). It accepts the planner arguments of the table above
+(`smooth_with_ocp`, `use_viser`, `use_collision_viser`,
+`use_precomputed_trajectories`, `precomputed_replay_speed_scale`) and
+`use_gazebo`, which has to match the bringup.
 
 ## Collision debug windows
 
@@ -233,7 +299,9 @@ mismatches.
   `collision_pairs_names`, all pairs added by `self_collision: true` (SRDF
   filtered) and the `ResidualDistanceCollision` residuals of the OCP
   definition file, annotated with their parameter / residual (active or not,
-  bound). Locked joints whose measured value differs from the neutral value
+  bound). This demo's MPC has no collision constraints and
+  `self_collision: false`, so only the placeholder pair `cp_placeholder` is
+  shown; collision avoidance is done by HPP and the OCP smoother. Locked joints whose measured value differs from the neutral value
   used by the controller are reported. Distances are computed in Python in the
   controller process: keep it off when tuning solve times.
 - http://localhost:8082, opened by the planner: the model of the OCP smoother

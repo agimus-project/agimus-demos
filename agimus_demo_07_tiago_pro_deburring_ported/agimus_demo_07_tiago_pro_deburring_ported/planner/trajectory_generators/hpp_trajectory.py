@@ -63,8 +63,8 @@ class TiagoHPPPathGenerator(JointSpaceMotionGenerator):
         handle_name: str,
         T_init: pin.SE3 | None = None,
     ) -> list[TrajectoryPoint]:
-        # `T_final` is ignored: rotation around the tool axis is free in HPP, the
-        # pregrasp found by HPP is the reference.
+        # `T_final` is ignored: the pregrasp found by HPP (full 6D handle) is the
+        # reference.
         path, qpg, qg = self._planner.plan_to_handle(np.asarray(q0), handle_name)
         self._label = f"approach to '{handle_name}'"
         self.last_pregrasp_configuration = qpg
@@ -80,10 +80,30 @@ class TiagoHPPPathGenerator(JointSpaceMotionGenerator):
         self.last_grasp_configuration = None
         return self._path_to_points(path)
 
+    @property
+    def has_smoother(self) -> bool:
+        return self._trajectory_smoother is not None
+
+    def smooth_trajectory(
+        self, points: list[TrajectoryPoint], label: str
+    ) -> list[TrajectoryPoint]:
+        """Smooths an existing trajectory (e.g. loaded from the precomputed
+        trajectories) as a freshly planned HPP path would be: its
+        configurations go through the trajectory smoother, the end effector
+        poses and velocities are recomputed."""
+        self._label = label
+        trajectory = np.array([np.asarray(p.robot_configuration) for p in points])
+        return self._smooth_and_convert(trajectory)
+
     def _path_to_points(self, path) -> list[TrajectoryPoint]:
         trajectory = self._planner.sample_path(
             path, self._ocp_dt, self._slowdown_factor, self._max_joint_velocity
         )
+        return self._smooth_and_convert(trajectory)
+
+    def _smooth_and_convert(self, trajectory: npt.NDArray) -> list[TrajectoryPoint]:
+        """Runs the trajectory smoother, if any, on sampled configurations and
+        converts the result to trajectory points."""
         pin.framesForwardKinematics(self._robot_model, self._robot_data, trajectory[-1])
         T_final = copy.copy(self._robot_data.oMf[self._tool_frame_id_pin_frame])
         hpp_trajectory = trajectory

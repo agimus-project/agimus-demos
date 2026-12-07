@@ -1,7 +1,7 @@
 <robot name="ground">
   <contact name="surface">
     <link name="base_link"/>
-    <point> 3 -3 0  3 3 0  -3 3 0  -3 -3 0
+    <point> 2.5 -2.5 0  2.5 2.5 0  -2.5 2.5 0  -2.5 -2.5 0
     </point>
     <shape> 4 0 1 2 3</shape>
   </contact>

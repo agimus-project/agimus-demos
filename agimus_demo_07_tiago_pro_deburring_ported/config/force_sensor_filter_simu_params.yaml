@@ -2,13 +2,13 @@
 # Simulation override of force_sensor_filter_params.yaml.
 #
 # The Gazebo ForceTorque sensor reports the opposite sign of the robot sensor,
-# so the forces are not inverted.
+# so the forces are inverted to get the robot convention.
 #
 # The simulated tool is not the calibrated pal-atc: mass and COM of the links
 # below wrist_right_ft_sensor_link in the URDF.
 force_sensor_filter:
   ros__parameters:
-    invert_forces: false
+    invert_forces: true
     calibration:
       com:
         xyz: [-0.0002, 0.00021, 0.06284]

@@ -36,7 +36,7 @@ weights:
   schedule:
     interpolation_time: 1.0  # (s) weight blend duration at a stage change; robot holds still meanwhile
   follow_joint_trajectory:
-    w_q: [0.3, 0.3, 0.3, 0.3, 0.3, 0.3, 0.3]            # first guess only
+    w_q: [5.0, 5.0, 3.0, 2.0, 1.2, 1.0, 0.5]            # first guess only
     w_qdot: [0.001, 0.001, 0.001, 0.001, 0.001, 0.001, 0.001]  # 2026-09-11: back to the 2026-08-28 working-baseline value (was bumped to 0.2 on 2026-09-02, which the augmented OCP never got re-verified against on robot).
     w_qddot: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
     w_effort: [0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1]       # torque regularization
@@ -46,7 +46,7 @@ weights:
     w_nullspace_pos: 30.0   # no-op on production ocp_definition_file.yaml (no nullspace cost there); only read by the *_nullspace_pos.yaml test files
     w_desired_force: [0.0, 0.0, 0.0]   # force-tracking weight (contact frame, x/y/z); only z is used (1D contact)
   insert_retract_tool:
-    w_q: [0.3, 0.3, 0.3, 0.3, 0.3, 0.3, 0.3]
+    w_q: [0.01, 0.01, 0.01, 0.01, 0.01, 0.01, 0.01]
     w_qdot: [0.001, 0.001, 0.001, 0.001, 0.001, 0.001, 0.001]
     w_qddot: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
     w_effort: [0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1]
@@ -56,7 +56,7 @@ weights:
     w_nullspace_pos: 30.0
     w_desired_force: [0.0, 0.0, 0.0]
   deburring_motion:
-    w_q: [0.3, 0.3, 0.3, 0.3, 0.3, 0.3, 0.3]
+    w_q: [0.01, 0.01, 0.01, 0.01, 0.01, 0.01, 0.01]
     w_qdot: [0.001, 0.001, 0.001, 0.001, 0.001, 0.001, 0.001]
     w_qddot: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
     w_effort: [0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1]

@@ -286,24 +286,24 @@ ros2 topic echo /control --field feedback_gain.layout --once --qos-reliability b
   import in the same compatible environment. Check the filter's Pinocchio C++
   headers on the deployment build. Verify the four description subscriptions
   after remapping, the tool and F/T frames, and the same pylone pose in Gazebo,
-  TF, HPP and the MPC environment. Check a second TIAGo demo using the shared
+  the planner (hardcoded `PYLONE_POSE_XYZQUAT`), HPP and the MPC environment. Check a second TIAGo demo using the shared
   launch file with its default LFC override.
 - [ ] **Joint state and planning.** Supply permuted joint names, missing
   positions, NaNs and stale samples. `_get_remapped_joints` prefers
   `absolute_position` but silently returns zero for a named joint with only
-  velocity. Require fresh finite positions for all six joints. Compare the
-  measured torso, left arm and joint 7 with the planner's locked posture.
+  velocity. Require fresh finite positions for all seven joints. Compare the
+  measured torso and left arm with the planner's locked posture.
   Exercise an unreachable target and an offset pregrasp. `ArmIK.solve` returns
   its last iterate on exhaustion, and the insertion generator only logs the
   line error. Require agreement of FK and requested pose along the entire
   insertion and retraction, bounded joint speeds, and collision clearance for
   the non-contact links, including interpolated joins. Verify the existing
-  5 mm HPP grasp mismatch rejection separately. The shipped OCP declares its
-  terminal collision constraints inactive. Check clearance on the sampled path.
+  5 mm HPP grasp mismatch rejection separately. The MPC OCP has no collision
+  constraints. Check clearance on the sampled path.
 - [x] **Controller ownership and recovery.** Save `ros2 control list_controllers`
   and `ros2 control list_hardware_interfaces` before activation, after each
-  switch and after teardown. Verify the six LFC joints in order and the JSE
-  interfaces. In Gazebo check the six effort passthroughs and the handover of
+  switch and after teardown. Verify the seven LFC joints in order and the JSE
+  interfaces. In Gazebo check the seven effort passthroughs and the handover of
   joint 7 from its passthrough to its position controller. Start twice, reject
   the spindle switch, and fail the joint 7 positioning goal partway through.
   Today spindle activation only warns and teardown ignores the arm switch's
@@ -311,7 +311,7 @@ ros2 topic echo /control --field feedback_gain.layout --once --qos-reliability b
   are the original arm and spindle effort controllers, with LFC, JSE and the
   joint 7 controller inactive.
 - [ ] **Stream and spindle timing.** During a full run, inspect consecutive
-  `/mpc_input` IDs, the tool pose in `ee_inputs[0]`, six joint values in LFC
+  `/mpc_input` IDs, the tool pose in `ee_inputs[0]`, seven joint values in LFC
   order, zero force in free motion and the buffer target of 100 at 5 ms/point.
   Pause the simulation clock with a spindle event pending and delay consumer
   feedback. The planner uses wall-clock timers and estimated FIFO depth.
@@ -344,9 +344,9 @@ simulator first.
    against FK, the pointing offset (default +16 mm along holder Z) and HPP's
    tool cylinder (along −Z).
 2. **Spindle isolated, no workpiece contact.** Verify PAL accepts effort on
-   joints 1–6 and position on joint 7 in the same arm. Check the reported
-   `moving_joint_names`, all collision pair names including the joint 7
-   capsule, and actual joint 7 within its configured 0.01 rad goal tolerance.
+   joints 1–7 of the arm. Check the reported
+   `moving_joint_names`, and the single placeholder collision pair
+   (the MPC has no collision constraints).
    With a clear approach, exercise a free-motion-only goal
    (`do_plan=true`, `do_insertion=false`), hold, cancel and restore controller
    ownership. The normal sequencer hole goal includes insertion. Verify actual
@@ -385,7 +385,7 @@ Save the controller snapshots and measured extrema with the bag.
   joints and a changed tool model against an existing cache. Require a fresh
   plan or validated path including its join before replay. Check cache
   writability and speed/acceleration limits at the requested replay scale.
-- With `smooth_with_ocp:=true`, solve with the six-joint model, verify the arm
+- With `smooth_with_ocp:=true`, solve with the seven-joint model, verify the arm
   3/5/7 capsules and pylone geometries, and compare the terminal FK, joint
   limits and clearance with the unsmoothed path. With `use_viser:=true`,
   exercise concurrent preview and planning. Measure wildcard graph build time

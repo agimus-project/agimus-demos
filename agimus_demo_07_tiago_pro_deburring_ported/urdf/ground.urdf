@@ -1,13 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+  Ground of the HPP planner: 5 x 5 x 1 m box centred on the robot
+  base_footprint, its top face at the ground level. Same box as
+  `ground_box_link` of environment.urdf.xacro (OCP smoother).
+  The collision box is 1 mm lower (top at z = -0.001) so that the wheels and
+  casters, which touch z = 0, are not in collision.
+-->
 <robot name="ground">
   <link name="base_link">
     <visual>
-      <geometry><box size="6 6 0.02"/></geometry>
-      <origin xyz="0 0 -0.01" rpy="0 0 0"/>
+      <geometry><box size="5 5 1"/></geometry>
+      <origin xyz="0 0 -0.5" rpy="0 0 0"/>
     </visual>
     <collision>
-      <geometry><box size="6 6 0.02"/></geometry>
-      <origin xyz="0 0 -0.011" rpy="0 0 0"/>
+      <geometry><box size="5 5 1"/></geometry>
+      <origin xyz="0 0 -0.501" rpy="0 0 0"/>
     </collision>
     <inertial>
       <mass value="1000.0"/>
